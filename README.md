@@ -68,3 +68,8 @@ Chaque niveau est créé à partir d'une graine (le numéro du niveau), donc il 
 - **vérifie chaque niveau avec un solveur** (recherche en profondeur avec heuristique et mémoïsation) qui tient compte des rangées arrière, des caisses et des capys endormis. Si le solveur ne trouve pas de solution, le générateur essaie une autre graine, puis assouplit progressivement les contraintes.
 
 Pour vérifier les niveaux : `node tests/check-levels.js 60`
+
+## Version fichier unique
+
+`dist/capy-onsen.html` contient tout le jeu (HTML, CSS, JS) dans un seul fichier :
+il suffit de l'ouvrir dans un navigateur, ou de l'héberger n'importe où.
