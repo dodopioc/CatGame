@@ -91,7 +91,7 @@
   var cache = {};
   function capySVG(t, o) {
     o = o || {};
-    var k = t + (o.sleep ? 's' : '') + (o.myst ? 'm' : '') + (o.plain ? 'p' : '');
+    var k = t + (o.sleep ? 's' : '') + (o.myst ? 'm' : '') + (o.plain ? 'p' : '') + (o.anchor ? 'a' : '');
     if (cache[k]) return cache[k];
     var T = TYPES[t] || TYPES[0];
     var body = o.myst ? '#BDB6CC' : T.body, dark = o.myst ? '#9891AB' : T.dark;
@@ -110,6 +110,12 @@
     s += '<rect x="41.5" y="49" width="17" height="8.5" rx="4.2" fill="#5A3A2C"/><ellipse cx="46.5" cy="51.5" rx="2" ry="1" fill="#fff" opacity=".35"/>';
     s += '<path d="M44.5 63 Q47.2 66.5 50 63 Q52.8 66.5 55.5 63" stroke="#5A3A2C" stroke-width="2.1" fill="none" stroke-linecap="round"/>';
     s += '<ellipse cx="26" cy="56" rx="7" ry="4.2" fill="#FF8FA3" opacity=".6"/><ellipse cx="74" cy="56" rx="7" ry="4.2" fill="#FF8FA3" opacity=".6"/>';
+    if (o.anchor) {
+      // bouée rayée autour du ventre : ce capy ne bouge plus
+      s += '<ellipse cx="50" cy="86" rx="38" ry="10.5" fill="none" stroke="#FF8FA3" stroke-width="9"/>' +
+        '<ellipse cx="50" cy="86" rx="38" ry="10.5" fill="none" stroke="#fff" stroke-width="9" stroke-dasharray="11 19" stroke-dashoffset="4"/>' +
+        '<path d="M22 81 Q34 76.5 46 76" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".8"/>';
+    }
     if (o.sleep) {
       s += '<path d="M28.5 43 Q35 48.5 41.5 43 M58.5 43 Q65 48.5 71.5 43" stroke="#3B2418" stroke-width="2.8" fill="none" stroke-linecap="round"/>';
     } else if (!hideEyes) {
@@ -148,6 +154,8 @@
     zen: '<svg viewBox="0 0 24 24"><path d="M12 4 Q16 9 12 14 Q8 9 12 4Z M12 14 Q18 10 21 13 Q17 17 12 14Z M12 14 Q6 10 3 13 Q7 17 12 14Z" fill="currentColor"/><path d="M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     map: '<svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="currentColor"/><path d="M9 4v14M15 6v14" stroke="#fff" stroke-width="1.6" opacity=".7"/></svg>',
     retry: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M18.5 2.5v5h-5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    paw: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="5.6" ry="4.6" fill="currentColor"/><circle cx="5.6" cy="10.2" r="2.5" fill="currentColor"/><circle cx="9.6" cy="6.3" r="2.5" fill="currentColor"/><circle cx="14.4" cy="6.3" r="2.5" fill="currentColor"/><circle cx="18.4" cy="10.2" r="2.5" fill="currentColor"/></svg>',
+    slide: '<svg viewBox="0 0 24 24"><path d="M12 3.5v13M6 11l6 6.5 6-6.5" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
   };
 

@@ -5,7 +5,10 @@
  *   shelves: [{ layers: [[cell|null x3], ...], crate: k }]
  *     layers[0] = rangée avant (jouable), layers[1..] = rangées arrière.
  *     crate = nombre total de trios nécessaires pour ouvrir la caisse (0 = pas de caisse).
- *   cell: { id, t, sleep, myst }
+ *     gate = type de capy dont un trio ouvre le portillon fleuri (absent = pas de portillon).
+ *     oneway = true : toboggan, on peut y déposer des capys mais pas les reprendre.
+ *   cell: { id, t, sleep, myst, anchor }  (anchor = capy en bouée, immobile)
+ *   puzzle = true : niveau énigme, coups limités (moveLimit) au lieu du minuteur.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -14,7 +17,7 @@
   'use strict';
 
   var NUM_TYPES = 10;
-  var MAIN_LEVELS = 30;
+  var MAIN_LEVELS = 50;
 
   function rngFrom(seed) {
     var a = seed >>> 0;
@@ -46,6 +49,13 @@
     return ri_ === rj || (ci === cj && Math.abs(ri_ - rj) === 1);
   }
 
+  /* Niveaux énigme : 25, 30, 35… puis ~1 sur 4 en mode infini (déterministe). */
+  function isPuzzle(n) {
+    if (n < 25) return false;
+    if (n <= MAIN_LEVELS) return n % 5 === 0;
+    return rngFrom(hash2(n, 777))() < 0.25;
+  }
+
   function params(n, r) {
     var p = {};
     var endless = n > MAIN_LEVELS;
@@ -54,7 +64,12 @@
     p.free = n <= 2 ? 3 : n <= 6 ? 5 : endless ? ri(r, 3, 4) : 4;
     p.depth = n < 3 ? 0 : n < 8 ? 1 : n < 20 ? 2 : 3;
     p.back = n < 3 ? 0 : endless ? ri(r, 36, 51) : Math.min(45, Math.round((n - 2) * 1.8));
-    p.crates = n < 8 ? 0 : n < 20 ? 1 : endless ? ri(r, 1, 2) : 2;
+    p.gates = n < 26 ? 0 : endless ? ri(r, 0, 2) : n < 38 ? 1 : 2;
+    p.crates = n < 8 ? 0 : n < 20 ? 1 : endless ? ri(r, 0, 2) : n < 26 ? 2 : 1;
+    p.oneway = n < 30 ? 0 : endless ? ri(r, 0, 2) : 1;
+    p.anchors = n < 22 ? 0 : endless ? ri(r, 1, 3) : Math.min(3, 1 + Math.floor((n - 22) / 9));
+    p.puzzle = isPuzzle(n);
+    p.free += 2 * p.oneway;
     p.sleepers = n < 12 ? 0 : Math.min(5, 2 + Math.floor((n - 12) / 7));
     p.mystery = n < 16 ? 0 : Math.min(6, 2 + Math.floor((n - 16) / 6));
     p.tpi = Math.max(2.4, 5.2 - n * 0.06);
@@ -85,12 +100,15 @@
   function build(n, p, r) {
     var S = p.shelves, F = p.free, depth = p.depth;
     var i, k;
-    // Caisses
-    var crateIdx = [];
-    if (p.crates) {
-      var cands = shuffle(r, Array.from({ length: S }, function (_, x) { return x; }));
-      crateIdx = cands.slice(0, p.crates);
-    }
+    // Étagères spéciales : caisses, portillons, toboggans (toutes distinctes)
+    var cands = shuffle(r, Array.from({ length: S }, function (_, x) { return x; }));
+    if (p.crates + p.gates + p.oneway > S - 3) return null;
+    var crateIdx = cands.slice(0, p.crates);
+    var gateIdx = cands.slice(p.crates, p.crates + p.gates);
+    var owIdx = cands.slice(p.crates + p.gates, p.crates + p.gates + p.oneway);
+    var isGate = {}, isOw = {};
+    gateIdx.forEach(function (s) { isGate[s] = 1; });
+    owIdx.forEach(function (s) { isOw[s] = 1; });
     var crateVal = {};
     crateIdx.forEach(function (s, x) { crateVal[s] = ri(r, 1, Math.min(3, 1 + Math.floor(n / 12))) + x; });
 
@@ -101,20 +119,23 @@
     var remaining = B, guard = 0;
     while (remaining > 0 && guard++ < 500) {
       var c2 = [];
-      for (i = 0; i < S; i++) if (backSizes[i].length < depth) c2.push(i);
+      for (i = 0; i < S; i++) if (backSizes[i].length < depth && !isOw[i]) c2.push(i);
       if (!c2.length) { depth++; continue; }
       var s = c2[Math.floor(r() * c2.length)];
       var size = Math.min(remaining, ri(r, 2, 3));
       backSizes[s].push(size); remaining -= size;
     }
 
-    // Cases libres à l'avant (uniquement sur les étagères ouvertes)
-    var openSlots = [];
-    for (i = 0; i < S; i++) if (!crateVal[i]) for (k = 0; k < 3; k++) openSlots.push([i, k]);
-    if (openSlots.length < F + 1) return null;
+    // Cases libres à l'avant (uniquement sur les étagères ouvertes).
+    // Un toboggan démarre avec 1 seul capy : 2 de ses cases sont libres d'office.
+    var openSlots = [], owFree = [];
+    owIdx.forEach(function (s) { shuffle(r, [0, 1, 2]).slice(0, 2).forEach(function (kk) { owFree.push([s, kk]); }); });
+    for (i = 0; i < S; i++) if (!crateVal[i] && !isGate[i] && !isOw[i]) for (k = 0; k < 3; k++) openSlots.push([i, k]);
+    var Frest = F - owFree.length;
+    if (openSlots.length < Frest + 1) return null;
     var freeSet = null;
     for (var tries = 0; tries < 40; tries++) {
-      var pick = shuffle(r, openSlots.slice()).slice(0, F);
+      var pick = owFree.concat(shuffle(r, openSlots.slice()).slice(0, Frest));
       var perShelf = {};
       pick.forEach(function (pp) { perShelf[pp[0]] = (perShelf[pp[0]] || 0) + 1; });
       var ok = true;
@@ -172,30 +193,54 @@
         crate: crateVal[s] || 0
       };
     });
+    owIdx.forEach(function (s) { shelves[s].oneway = true; });
+    // Portillons : la clé est le type le moins présent derrière le portillon
+    gateIdx.forEach(function (s) {
+      var inside = {};
+      shelves[s].layers.forEach(function (row) { row.forEach(function (c) { if (c) inside[c.t] = (inside[c.t] || 0) + 1; }); });
+      var opts = shuffle(r, typeIds.slice()).sort(function (a, b) { return (inside[a] || 0) - (inside[b] || 0); });
+      shelves[s].gate = opts[0];
+    });
+    function plainShelf(x) { return !shelves[x].crate && shelves[x].gate == null && !shelves[x].oneway; }
+    // Capys en bouée : max 1 par étagère, rangée avant, étagères ordinaires
+    var nAnch = 0;
+    if (p.anchors) {
+      var ac = shuffle(r, shelves.map(function (_, x) { return x; }).filter(plainShelf));
+      for (i = 0; i < ac.length && nAnch < p.anchors; i++) {
+        var fa = shelves[ac[i]].layers[0].filter(Boolean);
+        if (fa.length < 2) continue;
+        fa[Math.floor(r() * fa.length)].anchor = true; nAnch++;
+      }
+    }
     // Dormeurs : max 1 par étagère, sur la rangée avant d'étagères ouvertes
     if (p.sleepers) {
-      var sc = shuffle(r, shelves.map(function (_, x) { return x; }).filter(function (x) { return !shelves[x].crate; }));
+      var sc = shuffle(r, shelves.map(function (_, x) { return x; }).filter(plainShelf));
       var placed = 0;
       for (i = 0; i < sc.length && placed < p.sleepers; i++) {
-        var fr = shelves[sc[i]].layers[0].filter(Boolean);
+        var fr = shelves[sc[i]].layers[0].filter(function (c) { return c && !c.anchor; });
         if (!fr.length) continue;
         fr[Math.floor(r() * fr.length)].sleep = true; placed++;
       }
     }
     if (p.mystery) {
-      var all = shuffle(r, cellsOf({ shelves: shelves }).filter(function (c) { return !c.sleep; }));
+      var all = shuffle(r, cellsOf({ shelves: shelves }).filter(function (c) { return !c.sleep && !c.anchor; }));
       for (i = 0; i < p.mystery && i < all.length; i++) all[i].myst = true;
     }
     var nCr = crateIdx.length;
     var time = total * p.tpi + nCr * 8 + p.sleepers * 4 + p.mystery * 3;
     time = Math.max(40, Math.ceil(time / 5) * 5);
     return {
-      n: n, types: typeIds, time: time, trios: trios, items: total, shelves: shelves,
-      features: { layers: B > 0, crate: nCr > 0, sleep: p.sleepers > 0, myst: p.mystery > 0 }
+      n: n, types: typeIds, time: time, trios: trios, items: total, shelves: shelves, puzzle: !!p.puzzle,
+      features: {
+        layers: B > 0, crate: nCr > 0, sleep: p.sleepers > 0, myst: p.mystery > 0,
+        anchor: nAnch > 0, gate: gateIdx.length > 0, oneway: owIdx.length > 0, puzzle: !!p.puzzle
+      }
     };
   }
 
-  function isOpenS(sh, matches) { return !(sh.crate > matches); }
+  function isOpenS(sh, matches, cleared) {
+    return !(sh.crate > matches) && !(sh.gate != null && !((cleared || 0) >> sh.gate & 1));
+  }
 
   function validate(lv) {
     var errs = [];
@@ -210,7 +255,7 @@
         if (row[0] && row[1] && row[2] && row[0].t === row[1].t && row[1].t === row[2].t) errs.push('initial trio on shelf ' + s);
       });
       if (isOpenS(sh, 0)) {
-        front.forEach(function (c) { if (!c) free++; else if (!c.sleep) movable++; });
+        front.forEach(function (c) { if (!c) free++; else if (!c.sleep && !c.anchor && !sh.oneway) movable++; });
       }
     });
     if (free < 3) errs.push('not enough free slots (' + free + ')');
@@ -223,13 +268,17 @@
     limit = limit || 60000;
     var S = lv.shelves.length;
     var L = lv.shelves.map(function (sh) {
-      return sh.layers.map(function (row) { return row.map(function (c) { return c ? c.t + (c.sleep ? 100 : 0) : -1; }); });
+      return sh.layers.map(function (row) { return row.map(function (c) { return c ? c.t + (c.sleep ? 100 : 0) + (c.anchor ? 200 : 0) : -1; }); });
     });
+    // jetons : type 0-9, +100 endormi, +200 en bouée (immobile pour toujours)
     var crates = lv.shelves.map(function (sh) { return sh.crate || 0; });
+    var gates = lv.shelves.map(function (sh) { return sh.gate != null ? sh.gate : -1; });
+    var ow = lv.shelves.map(function (sh) { return !!sh.oneway; });
+    function open(s, st) { return crates[s] <= st.m && (gates[s] < 0 || ((st.km >> gates[s]) & 1) === 1); }
     var adj = [];
     for (var i = 0; i < S; i++) { adj.push([i]); for (var j = 0; j < S; j++) if (adjacent(i, j)) adj[i].push(j); }
 
-    var start = { fr: [], li: [], m: 0 };
+    var start = { fr: [], li: [], m: 0, km: 0 };
     for (i = 0; i < S; i++) { start.fr.push(L[i][0][0], L[i][0][1], L[i][0][2]); start.li.push(0); }
 
     function settle(st) {
@@ -237,12 +286,13 @@
       while (changed) {
         changed = false;
         for (var s = 0; s < S; s++) {
-          if (crates[s] > st.m) continue;
+          if (!open(s, st)) continue;
           var a = st.fr[s * 3], b = st.fr[s * 3 + 1], c = st.fr[s * 3 + 2];
           if (a >= 0 && b >= 0 && c >= 0 && a % 100 === b % 100 && b % 100 === c % 100) {
             st.fr[s * 3] = st.fr[s * 3 + 1] = st.fr[s * 3 + 2] = -1;
             st.m++;
-            adj[s].forEach(function (x) { for (var k = 0; k < 3; k++) if (st.fr[x * 3 + k] >= 100) st.fr[x * 3 + k] -= 100; });
+            st.km |= 1 << (a % 100);
+            adj[s].forEach(function (x) { for (var k = 0; k < 3; k++) { var v = st.fr[x * 3 + k]; if (v >= 100 && v < 200) st.fr[x * 3 + k] -= 100; } });
             changed = true;
           }
         }
@@ -275,7 +325,7 @@
       var res = [];
       var emptyTargetSeen = {};
       for (var a = 0; a < S; a++) {
-        if (crates[a] > st.m) continue;
+        if (ow[a] || !open(a, st)) continue;
         var seen = {};
         for (var ia = 0; ia < 3; ia++) {
           var tok = st.fr[a * 3 + ia];
@@ -285,7 +335,7 @@
           for (var q = 0; q < 3; q++) if (q !== ia && st.fr[a * 3 + q] >= 0 && st.fr[a * 3 + q] % 100 === tok) sameA++;
           var cntA = 0; for (q = 0; q < 3; q++) if (st.fr[a * 3 + q] >= 0) cntA++;
           for (var b = 0; b < S; b++) {
-            if (b === a || crates[b] > st.m) continue;
+            if (b === a || !open(b, st)) continue;
             var ib = -1, same = 0, other = 0;
             for (q = 0; q < 3; q++) {
               var v = st.fr[b * 3 + q];
@@ -310,7 +360,7 @@
       return res;
     }
     function apply(st, mv) {
-      var ns = { fr: st.fr.slice(), li: st.li.slice(), m: st.m };
+      var ns = { fr: st.fr.slice(), li: st.li.slice(), m: st.m, km: st.km };
       ns.fr[mv.b * 3 + mv.ib] = ns.fr[mv.a * 3 + mv.ia];
       ns.fr[mv.a * 3 + mv.ia] = -1;
       settle(ns);
@@ -325,7 +375,7 @@
     function dfs(st) {
       if (done(st)) return true;
       if (++nodes > limit || path.length >= maxDepth) return false;
-      var k = key(st) + '#' + st.m;
+      var k = key(st) + '#' + st.m + '#' + st.km;
       if (visited.has(k)) return false;
       visited.add(k);
       var ms = moves(st);
@@ -342,24 +392,36 @@
     return path.map(function (mv) { return [mv.a, mv.b, mv.t]; });
   }
 
+  /* Graine gagnante connue pour chaque niveau de la campagne (relax*1000 + essai) :
+   * évite de recalculer les essais ratés au chargement. Régénérer avec
+   * `node tests/check-levels.js --hints` si le générateur change. */
+  var HINTS = {2:0, 3:0, 4:0, 5:0, 6:0, 7:1, 8:0, 9:0, 10:0, 11:0, 12:0, 13:0, 14:2, 15:0, 16:0, 17:0, 18:0, 19:2, 20:1, 21:7, 22:1, 23:4, 24:2, 25:0, 26:1, 27:1, 28:1, 29:0, 30:0, 31:21, 32:9, 33:2, 34:14, 35:15, 36:4, 37:3, 38:0, 39:4, 40:1020, 41:7, 42:1019, 43:4, 44:2002, 45:2000, 46:10, 47:2012, 48:4, 49:2016, 50:2007};
+
+  function tryBuild(n, relax, attempt) {
+    var r = rngFrom(hash2(n, attempt + relax * 1000));
+    var p = params(n, r);
+    if (relax >= 1) p.free += 1;
+    if (relax >= 2) { p.sleepers = Math.max(0, p.sleepers - 2); p.back = Math.max(0, p.back - 9); p.anchors = Math.max(p.anchors ? 1 : 0, p.anchors - 1); }
+    if (relax >= 3) { p.crates = 0; p.sleepers = 0; p.gates = Math.min(p.gates, 1); }
+    var cand = build(n, p, r);
+    if (!cand || !validate(cand).ok) return null;
+    var sol = solve(cand, 40000);
+    if (!sol) return null;
+    cand.solutionLength = sol.length; cand.seedAttempt = attempt + relax * 1000;
+    if (cand.puzzle) cand.moveLimit = sol.length + Math.max(3, Math.ceil(sol.length * 0.2));
+    return cand;
+  }
+
   var cache = {};
-  function makeLevel(n) {
+  function makeLevel(n, noHints) {
     if (cache[n]) return clone(cache[n]);
     var lv = null;
     if (n === 1) lv = level1();
     else {
+      var h = noHints ? null : HINTS[n];
+      if (h != null) lv = tryBuild(n, Math.floor(h / 1000), h % 1000);
       for (var relax = 0; relax < 4 && !lv; relax++) {
-        for (var attempt = 0; attempt < 25 && !lv; attempt++) {
-          var r = rngFrom(hash2(n, attempt + relax * 1000));
-          var p = params(n, r);
-          if (relax >= 1) p.free += 1;
-          if (relax >= 2) { p.sleepers = Math.max(0, p.sleepers - 2); p.back = Math.max(0, p.back - 9); }
-          if (relax >= 3) { p.crates = 0; p.sleepers = 0; }
-          var cand = build(n, p, r);
-          if (!cand || !validate(cand).ok) continue;
-          var sol = solve(cand, 40000);
-          if (sol) { cand.solutionLength = sol.length; cand.seedAttempt = attempt + relax * 1000; lv = cand; }
-        }
+        for (var attempt = 0; attempt < 25 && !lv; attempt++) lv = tryBuild(n, relax, attempt);
       }
     }
     if (!lv) lv = level1();
@@ -371,7 +433,7 @@
 
   return {
     NUM_TYPES: NUM_TYPES, MAIN_LEVELS: MAIN_LEVELS,
-    makeLevel: makeLevel, validate: validate, solve: solve, adjacent: adjacent,
+    makeLevel: makeLevel, validate: validate, isPuzzle: isPuzzle, solve: solve, adjacent: adjacent,
     cellsOf: cellsOf, rngFrom: rngFrom, params: params
   };
 });

@@ -25,7 +25,7 @@
     undo: 'Annule le dernier déplacement.',
     shuffle: 'Mélange tous les capys visibles.',
     shelf: 'Ajoute une étagère bonus de 3 places pour ce niveau.',
-    freeze: 'Met le minuteur en pause pendant 15 secondes.'
+    freeze: 'Met le minuteur en pause pendant 15 secondes (en énigme : +3 coups).'
   };
   function defaults() {
     return {
@@ -163,7 +163,7 @@
   function renderMap() {
     var scroll = $('#map-scroll'), inner = $('#map-inner');
     inner.innerHTML = '';
-    var count = Math.max(40, save.unlocked + 8);
+    var count = Math.max(Lv.MAIN_LEVELS + 6, save.unlocked + 8);
     var gap = 100, top = 120, W = scroll.clientWidth || 360;
     var H = count * gap + top + 60;
     inner.style.height = H + 'px';
@@ -212,6 +212,7 @@
         if (st) node.classList.add('done');
         if (n === save.unlocked) { node.classList.add('current'); node.insertAdjacentHTML('beforeend', '<span class="n-capy">' + Art.capySVG(0) + '</span>'); }
         if (n > Lv.MAIN_LEVELS) node.classList.add('endless');
+        if (Lv.isPuzzle(n)) { node.classList.add('puzzle'); node.insertAdjacentHTML('beforeend', '<span class="n-tag" data-icon="paw"></span>'); }
         var stars = '<span class="n-stars">';
         for (var k = 0; k < 3; k++) stars += '<span data-icon="star"' + (k < st ? ' class="on"' : '') + '></span>';
         node.insertAdjacentHTML('beforeend', stars + '</span>');
@@ -243,12 +244,15 @@
     G = {
       n: n, lv: lv, shelves: lv.shelves, pools: orders, matches: 0, score: 0, moves: 0,
       timeTotal: lv.time, timeLeft: lv.time, freezeUntil: 0, combo: 0, lastMatch: -1e9,
-      undo: [], busy: false, over: false, started: false, selected: null, extra: false, lastTimeText: ''
+      undo: [], busy: false, over: false, started: false, selected: null, extra: false, lastTimeText: '',
+      cleared: 0, puzzle: !!lv.puzzle, movesLeft: lv.moveLimit || 0
     };
     elMap.forEach(function (e) { e.remove(); }); elMap.clear();
     board.innerHTML = ''; shelfEls = [];
     show('game');
     $('#hud-level').textContent = n > Lv.MAIN_LEVELS ? n + ' ∞' : n;
+    $('#scr-game').classList.toggle('puzzle', G.puzzle);
+    $('#hud-timer > span').innerHTML = ICONS[G.puzzle ? 'paw' : 'timer'];
     buildPools();
     layoutBoard();
     renderBoard(null, true);
@@ -278,7 +282,10 @@
     if (!cand.length) return null;
     return cand[Math.floor(Math.random() * cand.length)];
   }
-  function isOpen(s) { var sh = G.shelves[s]; return !(sh.crate > G.matches); }
+  function isOpen(s) {
+    var sh = G.shelves[s];
+    return !(sh.crate > G.matches) && !(sh.gate != null && !((G.cleared >> sh.gate) & 1));
+  }
   function totalCells() { var n = 0; G.shelves.forEach(function (sh) { sh.layers.forEach(function (r) { r.forEach(function (x) { if (x) n++; }); }); }); return n; }
   function findCell(id) {
     for (var s = 0; s < G.shelves.length; s++) {
@@ -287,7 +294,7 @@
     }
     return null;
   }
-  function canMove(pos) { return pos && isOpen(pos.s) && !pos.cell.sleep; }
+  function canMove(pos) { return pos && isOpen(pos.s) && !pos.cell.sleep && !pos.cell.anchor && !G.shelves[pos.s].oneway; }
   function freeSlot(s, pref) {
     var f = G.shelves[s].layers[0];
     if (pref >= 0 && !f[pref]) return pref;
@@ -303,7 +310,7 @@
     var srcs = [], dsts = [];
     G.shelves.forEach(function (sh, s) {
       if (!isOpen(s)) return;
-      sh.layers[0].forEach(function (c) { if (c && !c.sleep) srcs.push(s); else if (!c) dsts.push(s); });
+      sh.layers[0].forEach(function (c) { if (c && !c.sleep && !c.anchor && !sh.oneway) srcs.push(s); else if (!c) dsts.push(s); });
     });
     for (var i = 0; i < srcs.length; i++) for (var j = 0; j < dsts.length; j++) if (srcs[i] !== dsts[j]) return true;
     return false;
@@ -355,16 +362,18 @@
     elMap.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
     board.innerHTML = ''; shelfEls = [];
     G.shelves.forEach(function (sh, s) {
-      var se = el('div', 'shelf' + (sh.extra ? ' extra' : ''));
+      var se = el('div', 'shelf' + (sh.extra ? ' extra' : '') + (sh.oneway ? ' oneway' : ''));
       se.dataset.s = s;
       if (s === G.shelves.length - 1 && G.shelves.length % 2 === 1) { se.style.gridColumn = '1 / -1'; se.style.width = 'calc(50% - 5px)'; se.style.justifySelf = 'center'; }
       se.innerHTML = '<div class="alcove"></div><div class="back-row"><div class="bslot"></div><div class="bslot"></div><div class="bslot"></div></div>' +
-        '<div class="plank"></div><div class="front-row"><div class="slot" data-k="0"></div><div class="slot" data-k="1"></div><div class="slot" data-k="2"></div></div><div class="more-badge hidden"></div>';
+        '<div class="plank"></div><div class="front-row"><div class="slot" data-k="0"></div><div class="slot" data-k="1"></div><div class="slot" data-k="2"></div></div><div class="more-badge hidden"></div>' +
+        (sh.oneway ? '<div class="ow-sign"><span data-icon="slide"></span>Toboggan</div>' : '');
+      hydrateIcons(se);
       board.appendChild(se);
       shelfEls.push({ root: se, slots: $$('.slot', se), bslots: $$('.bslot', se), more: $('.more-badge', se), crate: null });
     });
   }
-  function capySig(c) { return c.t + '|' + (c.sleep ? 1 : 0) + (c.myst ? 1 : 0); }
+  function capySig(c) { return c.t + '|' + (c.anchor ? 1 : 0) + (c.sleep ? 1 : 0) + (c.myst ? 1 : 0); }
   function makeCapyEl(c) {
     var e = el('div', 'capy');
     e.dataset.id = c.id;
@@ -377,8 +386,9 @@
     e.dataset.sig = capySig(c);
     e.dataset.t = c.myst ? '?' : c.t;
     e.classList.toggle('sleep', !!c.sleep);
-    e.innerHTML = '<div class="capy-in">' + Art.capySVG(c.t, { sleep: c.sleep, myst: c.myst }) + '</div>' + (c.sleep ? '<div class="zzz">Zzz</div>' : '');
-    e.setAttribute('aria-label', c.myst ? 'Capy mystère' : 'Capy ' + TYPES[c.t].name + (c.sleep ? ' endormi' : ''));
+    e.classList.toggle('anchor', !!c.anchor);
+    e.innerHTML = '<div class="capy-in">' + Art.capySVG(c.t, { sleep: c.sleep, myst: c.myst, anchor: c.anchor }) + '</div>' + (c.sleep ? '<div class="zzz">Zzz</div>' : '');
+    e.setAttribute('aria-label', c.myst ? 'Capy mystère' : 'Capy ' + TYPES[c.t].name + (c.sleep ? ' endormi' : '') + (c.anchor ? ' en bouée' : ''));
     if (wasMyst && !c.myst) { e.classList.remove('reveal'); void e.offsetWidth; e.classList.add('reveal'); }
   }
   function renderBoard(overrides, noAnim) {
@@ -400,11 +410,16 @@
       var se = shelfEls[s], front = sh.layers[0], back = sh.layers[1];
       for (var k = 0; k < 3; k++) { place(front[k], se.slots[k], 'front'); place(back ? back[k] : null, se.bslots[k], 'back'); }
       var hidden = 0; sh.layers.slice(2).forEach(function (r) { r.forEach(function (x) { if (x) hidden++; }); });
-      var rem = sh.crate - G.matches;
-      se.more.textContent = '+' + hidden; se.more.classList.toggle('hidden', !hidden || rem > 0);
-      if (rem > 0) {
-        if (!se.crate) { se.crate = el('div', 'crate', '<span class="c-lbl"><span data-icon="lock"></span><b></b></span>'); hydrateIcons(se.crate); se.root.appendChild(se.crate); }
-        $('b', se.crate).textContent = rem;
+      var rem = sh.crate - G.matches, locked = !isOpen(s);
+      se.more.textContent = '+' + hidden; se.more.classList.toggle('hidden', !hidden || locked);
+      if (locked) {
+        if (!se.crate) {
+          se.crate = sh.gate != null
+            ? el('div', 'crate gate', '<span class="c-lbl"><span data-icon="lock"></span><span class="g-capy">' + Art.capySVG(sh.gate) + '</span></span><i class="gf f1"></i><i class="gf f2"></i><i class="gf f3"></i>')
+            : el('div', 'crate', '<span class="c-lbl"><span data-icon="lock"></span><b></b></span>');
+          hydrateIcons(se.crate); se.root.appendChild(se.crate);
+        }
+        var bb = $('b', se.crate); if (bb) bb.textContent = rem;
       } else if (se.crate) {
         var cr = se.crate; se.crate = null; cr.classList.add('open');
         if (!noAnim) { sfx('wake'); woodBits(se.root); }
@@ -431,6 +446,14 @@
   function updateTimer(force) {
     if (!G) return;
     var pill = $('#hud-timer'), b = $('#hud-time');
+    if (G.puzzle) {
+      var mt = G.movesLeft + (G.movesLeft > 1 ? ' coups' : ' coup');
+      if (mt !== G.lastTimeText || force) { b.textContent = mt; G.lastTimeText = mt; }
+      pill.classList.add('moves'); pill.classList.remove('relax', 'frozen');
+      pill.classList.toggle('low', G.movesLeft <= 3);
+      return;
+    }
+    pill.classList.remove('moves');
     var relaxed = save.settings.relaxed;
     var frozen = !relaxed && performance.now() < G.freezeUntil;
     var txt = relaxed ? '∞' : fmtTime(G.timeLeft);
@@ -445,7 +468,7 @@
       if (n > 0) { c.textContent = n; c.classList.remove('buy'); }
       else { c.textContent = '+'; c.classList.add('buy'); }
       b.setAttribute('aria-label', BOOST_NAME[k] + ' (' + n + ')');
-      b.classList.toggle('active', k === 'freeze' && G && performance.now() < G.freezeUntil);
+      b.classList.toggle('active', k === 'freeze' && G && !G.puzzle && performance.now() < G.freezeUntil);
     });
   }
 
@@ -567,7 +590,7 @@
         if (k >= 0) { doMove(sel.s, sel.k, d.s, k); return; }
         if (pos && canMove(pos)) { select(pos); return; }
         shakeShelf(d.s); sfx('error'); vib(15);
-        if (!isOpen(d.s)) toast('Cette caisse est encore fermée');
+        if (!isOpen(d.s)) toast(lockMsg(d.s));
         else toast('Plus de place ici');
         return;
       }
@@ -576,19 +599,27 @@
     }
     if (pos) {
       if (canMove(pos)) { select(pos); return; }
-      if (pos.cell.sleep) {
+      var why = pos.cell.sleep ? 'Chut… il fait la sieste. Fais un trio à côté !'
+        : pos.cell.anchor ? 'Il ne quitte pas sa bouée ! Amène-lui deux copains ' + TYPES[pos.cell.t].name + '.'
+        : G.shelves[pos.s].oneway && isOpen(pos.s) ? 'Toboggan : on peut y glisser des capys, pas les reprendre !' : null;
+      if (why) {
         var e = elMap.get(pos.cell.id);
         if (e) { e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); }
-        sfx('error'); toast('Chut… il fait la sieste. Fais un trio à côté !');
+        sfx('error'); toast(why);
         return;
       }
     }
-    if (!isOpen(d.s)) { shakeShelf(d.s); sfx('error'); toast('Encore ' + (G.shelves[d.s].crate - G.matches) + ' trio(s) pour ouvrir la caisse'); }
+    if (!isOpen(d.s)) { shakeShelf(d.s); sfx('error'); toast(lockMsg(d.s)); }
+  }
+  function lockMsg(s) {
+    var sh = G.shelves[s];
+    if (sh.crate > G.matches) return 'Encore ' + (sh.crate - G.matches) + ' trio(s) pour ouvrir la caisse';
+    return 'Fais un trio ' + TYPES[sh.gate].name + ' pour ouvrir le portillon';
   }
 
   /* ================= Déplacements & trios ================= */
   function snapshot() {
-    return { shelves: clone(G.shelves), pools: G.pools.slice(), matches: G.matches, score: G.score, moves: G.moves };
+    return { shelves: clone(G.shelves), pools: G.pools.slice(), matches: G.matches, score: G.score, moves: G.moves, cleared: G.cleared, movesLeft: G.movesLeft };
   }
   function doMove(fs, fk, ts, tk, overrides) {
     G.undo.push(snapshot()); if (G.undo.length > 40) G.undo.shift();
@@ -597,6 +628,7 @@
     c.myst = false;
     G.shelves[ts].layers[0][tk] = c;
     G.moves++;
+    if (G.puzzle) { G.movesLeft--; updateTimer(true); }
     startClock();
     deselect(true);
     slideIfEmpty(fs);
@@ -631,6 +663,7 @@
     var els = cells.map(function (c) { return extract(c.id); });
     sh.layers[0] = [null, null, null];
     G.matches++;
+    G.cleared |= 1 << t;
     var now = performance.now();
     G.combo = (now - G.lastMatch < 4000) ? G.combo + 1 : 1;
     G.lastMatch = now;
@@ -647,7 +680,8 @@
     var sr = relRect(shelfEls[s].root);
     if (pi >= 0) {
       pts = 100 * G.combo;
-      if (!save.settings.relaxed) G.timeLeft += 5;
+      if (G.puzzle) { G.movesLeft++; updateTimer(true); }
+      else if (!save.settings.relaxed) G.timeLeft += 5;
       G.pools[pi] = chooseOrder(pi);
       flyToPool(els, pi, t);
     } else {
@@ -710,7 +744,8 @@
     for (var i = 0; i < 8; i++) drop(cx, cy, i);
     for (i = 0; i < 4; i++) puff(cx + rand(-20, 20), cy - 10);
     sfx('splash'); vib(12);
-    if (!save.settings.relaxed && G && !G.over) floater(cx, r.y - 6, '+5 s', 'time');
+    if (G && G.puzzle) floater(cx, r.y - 6, '+1 coup', 'time');
+    else if (!save.settings.relaxed && G && !G.over) floater(cx, r.y - 6, '+5 s', 'time');
     setTimeout(function () { if (G) renderPool(pi, G.pools[pi], true); }, 380);
   }
   function poofAway(els, t) {
@@ -734,6 +769,11 @@
     if (totalCells() === 0) {
       G.over = true;
       setTimeout(win, 1250);
+      return;
+    }
+    if (G.puzzle && G.movesLeft <= 0) {
+      G.over = true;
+      setTimeout(function () { loseModal('moves'); }, 700);
       return;
     }
     if (!hasLegalMove()) {
@@ -825,6 +865,7 @@
       var snap = G.undo.pop();
       deselect(true);
       G.shelves = snap.shelves; G.pools = snap.pools; G.matches = snap.matches; G.score = snap.score; G.moves = snap.moves;
+      G.cleared = snap.cleared || 0; G.movesLeft = snap.movesLeft; updateTimer(true);
       G.over = false;
       for (var i = 0; i < 3; i++) renderPool(i, G.pools[i], false);
       renderBoard();
@@ -833,7 +874,7 @@
     }
     if (k === 'shuffle') {
       var spots = [];
-      G.shelves.forEach(function (sh, s) { if (!isOpen(s)) return; sh.layers[0].forEach(function (c, kk) { if (c && !c.sleep) spots.push({ s: s, k: kk, c: c }); }); });
+      G.shelves.forEach(function (sh, s) { if (!isOpen(s) || sh.oneway) return; sh.layers[0].forEach(function (c, kk) { if (c && !c.sleep && !c.anchor) spots.push({ s: s, k: kk, c: c }); }); });
       if (spots.length < 2) { toast('Pas assez de capys à mélanger'); return false; }
       G.undo.push(snapshot());
       var cells = spots.map(function (p) { return p.c; }), best = null, bestScore = -1;
@@ -866,6 +907,12 @@
       renderBoard();
       G.over = false;
       toast('Une étagère bonus apparaît !');
+      return true;
+    }
+    if (k === 'freeze' && G.puzzle) {
+      G.movesLeft += 3; updateTimer(true);
+      floater(app.clientWidth * 0.62, 70, '+3 coups', 'time');
+      toast('Une tasse de thé… +3 coups pour réfléchir');
       return true;
     }
     if (k === 'freeze') {
@@ -910,6 +957,10 @@
     });
   }
   function computeStars() {
+    if (G.puzzle) {
+      var sl = G.lv.solutionLength, slack = G.lv.moveLimit - sl;
+      return G.moves <= sl ? 3 : G.moves <= sl + Math.ceil(slack / 2) ? 2 : 1;
+    }
     if (save.settings.relaxed) {
       var par = Math.max(2, G.lv.solutionLength || Math.ceil(G.lv.items * 0.7));
       return G.moves <= par * 1.15 ? 3 : G.moves <= par * 1.7 ? 2 : 1;
@@ -957,6 +1008,10 @@
       title = 'Le temps est écoulé…'; text = 'L\'eau a refroidi ! Encore un petit effort ?';
       acts += b.freeze > 0 ? '<button class="btn btn-sky" data-act="tea">Thé chaud +15 s ×' + b.freeze + '</button>' : '';
       acts += '<button class="btn btn-lemon" data-act="more"' + (save.leaves >= 40 ? '' : ' disabled') + '><span class="shop-price">+20 s — 40 <span class="mini-ico" data-icon="leaf"></span></span></button>';
+    } else if (kind === 'moves') {
+      title = 'Plus de coups !'; text = 'Les capys attendent encore leur bain… Réfléchis bien à l\'ordre de tes trios !';
+      acts += b.freeze > 0 ? '<button class="btn btn-sky" data-act="tea3">Thé chaud +3 coups ×' + b.freeze + '</button>' : '';
+      acts += '<button class="btn btn-lemon" data-act="more5"' + (save.leaves >= 40 ? '' : ' disabled') + '><span class="shop-price">+5 coups — 40 <span class="mini-ico" data-icon="leaf"></span></span></button>';
     } else {
       title = 'Plus de place !'; text = 'Les étagères sont pleines. Un coup de pouce ?';
       acts += '<button class="btn btn-sky" data-act="shelf">' + (b.shelf > 0 && !G.extra ? 'Serviette +1 étagère ×' + b.shelf : G.extra ? 'Serviette déjà utilisée' : 'Serviette — ' + BOOST_COST.shelf + ' 🍃') + '</button>';
@@ -967,6 +1022,14 @@
       tea: function () {
         if (save.boosters.freeze <= 0) return;
         save.boosters.freeze--; persist(); G.timeLeft = 15; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+      },
+      tea3: function () {
+        if (save.boosters.freeze <= 0) return;
+        save.boosters.freeze--; persist(); G.movesLeft += 3; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+      },
+      more5: function () {
+        if (save.leaves < 40) return;
+        save.leaves -= 40; persist(); updateLeaves(); G.movesLeft += 5; G.over = false; closeModal(); updateTimer(true); sfx('coin');
       },
       more: function () {
         if (save.leaves < 40) return;
@@ -1052,6 +1115,34 @@
       };
     }
   };
+  TUTS.anchor = function () {
+    return {
+      title: 'Capy en bouée',
+      fig: '<div class="tc">' + Art.capySVG(8, { anchor: true }) + '</div>',
+      text: 'Bien installé dans sa bouée, ce capy <b>ne bouge plus</b>. C\'est à toi d\'amener deux copains identiques <b>sur son étagère</b>… et de libérer la place autour de lui !'
+    };
+  };
+  TUTS.puzzle = function () {
+    return {
+      title: 'Niveau énigme',
+      fig: '<div class="tc small paw-fig" data-icon="paw"></div>',
+      text: 'Pas de minuteur ici, mais un <b>nombre de coups limité</b>. Chaque trio envoyé dans un bassin rapporte <b>+1 coup</b>. Prends le temps de réfléchir avant de bouger !'
+    };
+  };
+  TUTS.gate = function () {
+    return {
+      title: 'Portillon fleuri',
+      fig: '<div class="crate-mini"><div class="crate gate"><span class="c-lbl"><span data-icon="lock"></span><span class="g-capy">' + Art.capySVG(4) + '</span></span></div></div>',
+      text: 'Ce portillon ne s\'ouvre qu\'après un <b>trio du capy dessiné dessus</b>. Choisis bien l\'ordre de tes trios !'
+    };
+  };
+  TUTS.oneway = function () {
+    return {
+      title: 'Toboggan',
+      fig: '<div class="tc small ow-fig" data-icon="slide"></div>',
+      text: 'On peut faire glisser des capys <b>dans</b> le toboggan, mais <b>jamais les en sortir</b>. N\'y dépose que ce qui formera un trio !'
+    };
+  };
   function runTutorials() {
     if (!G) return;
     var f = G.lv.features || {}, q = [];
@@ -1061,10 +1152,14 @@
     if (f.crate) q.push('crate');
     if (f.sleep) q.push('sleep');
     if (f.myst) q.push('myst');
+    if (f.anchor) q.push('anchor');
+    if (f.puzzle) q.push('puzzle');
+    if (f.gate) q.push('gate');
+    if (f.oneway) q.push('oneway');
     q = q.filter(function (k) { return !save.tut[k]; });
     (function next() {
       var k = q.shift();
-      if (!k || !G) { closeModal(); showHint(); return; }
+      if (!k || !G) { closeModal(); showHint(); if (G && G.puzzle) toast('Énigme : ' + G.movesLeft + ' coups pour tout ranger'); return; }
       var t = TUTS[k]();
       openModal('<h2>' + t.title + '</h2><div class="tut-figure">' + t.fig + '</div><p>' + t.text + '</p><div class="actions"><button class="btn btn-mint" data-act="ok">Compris !</button></div>', {
         ok: function () { save.tut[k] = 1; persist(); next(); }
@@ -1086,6 +1181,7 @@
     requestAnimationFrame(frame);
     var dt = Math.min(0.1, (ts - lastTs) / 1000 || 0); lastTs = ts;
     if (!G || screen !== 'game' || G.over || modalOpen || document.hidden) return;
+    if (G.puzzle) return;
     if (!save.settings.relaxed && G.started) {
       if (performance.now() >= G.freezeUntil) G.timeLeft -= dt;
       if (G.timeLeft <= 0) { G.timeLeft = 0; updateTimer(true); timeUp(); return; }
@@ -1107,7 +1203,7 @@
     get G() { return G; },
     get save() { return save; },
     startLevel: startLevel,
-    solveCurrent: function () { return G ? Lv.solve({ shelves: G.shelves.map(function (sh) { var c = clone(sh); if (c.crate) c.crate = Math.max(0, c.crate - G.matches); return c; }) }, 200000) : null; },
+    solveCurrent: function () { return G ? Lv.solve({ shelves: G.shelves.map(function (sh) { var c = clone(sh); if (c.crate) c.crate = Math.max(0, c.crate - G.matches); if (c.gate != null && ((G.cleared >> c.gate) & 1)) delete c.gate; return c; }) }, 200000) : null; },
     closeModal: closeModal,
     render: function () { if (G) { layoutBoard(); renderBoard(null, true); } }
   };

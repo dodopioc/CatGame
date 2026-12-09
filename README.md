@@ -40,7 +40,14 @@ Quelques coups de pouce sont offerts au départ.
 - **Capys endormis** (dès le niveau 12, « Zzz ») : ils ne bougent pas tant qu'un trio n'a pas été fait sur leur étagère ou sur une étagère voisine.
 - **Bulles mystère** (dès le niveau 16, « ? ») : le capy se révèle quand on le déplace ou quand un trio est fait à côté.
 
-Il y a **30 niveaux** de base, puis un **mode infini** avec des niveaux générés sans fin. Le **mode détente** (dans les Paramètres) supprime le minuteur.
+### Mécaniques de réflexion (niveaux avancés)
+
+- **Capy en bouée** (dès le niveau 22) : installé dans sa bouée rayée, il **ne bouge jamais**. Son trio doit se former sur son étagère : il faut y amener deux copains identiques et donc libérer la place autour de lui.
+- **Niveaux énigme** (25, 30, 35… et environ 1 sur 4 en mode infini, patte violette sur la carte) : pas de minuteur, mais un **nombre de coups limité**. Un trio envoyé dans un bassin rapporte **+1 coup**, et le Thé chaud donne +3 coups. Les étoiles dépendent du nombre de coups utilisés.
+- **Portillon fleuri** (dès le niveau 26) : l'étagère s'ouvre seulement après un **trio du capy dessiné sur le portillon**. Il faut donc choisir l'ordre de ses trios.
+- **Toboggan** (dès le niveau 30) : on peut y **déposer** des capys, mais **jamais les reprendre**. Chaque dépôt engage pour la suite : on n'y met que ce qui formera un trio.
+
+Il y a **50 niveaux** de base, puis un **mode infini** avec des niveaux générés sans fin. Le **mode détente** (dans les Paramètres) supprime le minuteur.
 
 ## Paramètres
 
@@ -65,9 +72,11 @@ Chaque niveau est créé à partir d'une graine (le numéro du niveau), donc il 
 - ne place que des types en multiples de 3 ;
 - laisse au moins 3 à 5 places libres sur les étagères ouvertes ;
 - évite les trios déjà formés au départ ;
-- **vérifie chaque niveau avec un solveur** (recherche en profondeur avec heuristique et mémoïsation) qui tient compte des rangées arrière, des caisses et des capys endormis. Si le solveur ne trouve pas de solution, le générateur essaie une autre graine, puis assouplit progressivement les contraintes.
+- **vérifie chaque niveau avec un solveur** (recherche en profondeur avec heuristique et mémoïsation) qui tient compte des rangées arrière, des caisses, des capys endormis, des bouées, des portillons et des toboggans. Si le solveur ne trouve pas de solution, le générateur essaie une autre graine, puis assouplit progressivement les contraintes.
 
 Pour vérifier les niveaux : `node tests/check-levels.js 60`
+
+Pour que la campagne se charge instantanément, la graine gagnante de chaque niveau est enregistrée dans la table `HINTS` de `js/levels.js`. Si le générateur change, régénérer la table avec `node tests/check-levels.js --hints` et la recopier.
 
 ## Version fichier unique
 

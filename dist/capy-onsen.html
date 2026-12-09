@@ -370,6 +370,37 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   .petal, .capy.front .cg, .capy .eyes, .bounce { animation: none !important; }
 }
 
+/* ===== Mécaniques avancées ===== */
+/* Capy en bouée : léger flottement */
+.capy.anchor.front .cg { animation: float 2.8s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-2.5%) rotate(1.5deg); } }
+
+/* Toboggan : on dépose, on ne reprend pas */
+.shelf.oneway .alcove { background: linear-gradient(180deg, rgba(170, 228, 250, .3), rgba(205, 242, 255, .7)); border-color: #A8DDF5; }
+.shelf.oneway .plank { background: repeating-linear-gradient(90deg, #8FD3F2 0 12px, #fff 12px 17px); box-shadow: 0 4px 0 #5FAED6, 0 7px 10px rgba(60, 140, 190, .25); }
+.shelf.oneway .alcove::after { content: ""; position: absolute; left: 10%; right: 10%; top: 10%; height: 34%; border-radius: 0 0 50% 50%; border-bottom: 3px dashed rgba(95, 174, 214, .45); }
+.ow-sign { position: absolute; top: 1px; left: 5px; z-index: 4; height: 20px; padding: 0 8px 0 4px; border-radius: 99px; background: #fff; color: #3C9BCB; font-size: 11px; font-weight: 900; display: flex; align-items: center; gap: 2px; box-shadow: 0 2px 0 #CBE8F6; pointer-events: none; }
+.ow-sign span { width: 14px; height: 14px; display: inline-block; }
+
+/* Portillon fleuri : s'ouvre après un trio d'un type précis */
+.crate.gate {
+  background: repeating-linear-gradient(45deg, transparent 0 12px, rgba(232, 140, 175, .75) 12px 16px), repeating-linear-gradient(-45deg, transparent 0 12px, rgba(232, 140, 175, .75) 12px 16px), rgba(255, 242, 247, .9);
+  border-color: #E58AAE; box-shadow: inset 0 0 0 3px #FFE1EC, 0 5px 0 #C96A90;
+}
+.crate.gate::before, .crate.gate::after { display: none; }
+.crate.gate .c-lbl { color: #C9557F; box-shadow: 0 3px 0 #F0B7CB; padding: 2px 10px 2px 6px; }
+.crate.gate .c-lbl .g-capy { width: 36px; height: 36px; position: relative; }
+.crate.gate .gf { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, #FFD84A 0 28%, #FF9EB8 30% 100%); box-shadow: 0 0 0 2px #fff; }
+.crate.gate .f1 { top: -5px; left: 10%; } .crate.gate .f2 { top: -6px; right: 14%; background: radial-gradient(circle, #FFD84A 0 28%, #CDB8FF 30% 100%); } .crate.gate .f3 { bottom: -5px; left: 46%; background: radial-gradient(circle, #FFD84A 0 28%, #fff 30% 100%); box-shadow: 0 0 0 2px #FF9EB8; }
+
+/* Énigme : compteur de coups */
+.timer-pill.moves > span { color: #8B7BE0; }
+.timer-pill.moves.low { background: #EEE8FF; color: #6A55D0; animation: pulse 0.8s ease-in-out infinite; }
+.node .n-tag { position: absolute; top: -6px; right: -8px; width: 24px; height: 24px; padding: 3px; border-radius: 50%; background: #fff; color: #8B7BE0; box-shadow: 0 2px 0 #DCD2F5; }
+.node.puzzle { color: #7C66D6; }
+.tut-figure .paw-fig { color: #8B7BE0; }
+.tut-figure .ow-fig { color: #3C9BCB; background: #E6F6FD; border-radius: 16px; padding: 8px; }
+
 </style>
 </head>
 <body>
@@ -450,7 +481,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
  *   shelves: [{ layers: [[cell|null x3], ...], crate: k }]
  *     layers[0] = rangée avant (jouable), layers[1..] = rangées arrière.
  *     crate = nombre total de trios nécessaires pour ouvrir la caisse (0 = pas de caisse).
- *   cell: { id, t, sleep, myst }
+ *     gate = type de capy dont un trio ouvre le portillon fleuri (absent = pas de portillon).
+ *     oneway = true : toboggan, on peut y déposer des capys mais pas les reprendre.
+ *   cell: { id, t, sleep, myst, anchor }  (anchor = capy en bouée, immobile)
+ *   puzzle = true : niveau énigme, coups limités (moveLimit) au lieu du minuteur.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -459,7 +493,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   'use strict';
 
   var NUM_TYPES = 10;
-  var MAIN_LEVELS = 30;
+  var MAIN_LEVELS = 50;
 
   function rngFrom(seed) {
     var a = seed >>> 0;
@@ -491,6 +525,13 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     return ri_ === rj || (ci === cj && Math.abs(ri_ - rj) === 1);
   }
 
+  /* Niveaux énigme : 25, 30, 35… puis ~1 sur 4 en mode infini (déterministe). */
+  function isPuzzle(n) {
+    if (n < 25) return false;
+    if (n <= MAIN_LEVELS) return n % 5 === 0;
+    return rngFrom(hash2(n, 777))() < 0.25;
+  }
+
   function params(n, r) {
     var p = {};
     var endless = n > MAIN_LEVELS;
@@ -499,7 +540,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     p.free = n <= 2 ? 3 : n <= 6 ? 5 : endless ? ri(r, 3, 4) : 4;
     p.depth = n < 3 ? 0 : n < 8 ? 1 : n < 20 ? 2 : 3;
     p.back = n < 3 ? 0 : endless ? ri(r, 36, 51) : Math.min(45, Math.round((n - 2) * 1.8));
-    p.crates = n < 8 ? 0 : n < 20 ? 1 : endless ? ri(r, 1, 2) : 2;
+    p.gates = n < 26 ? 0 : endless ? ri(r, 0, 2) : n < 38 ? 1 : 2;
+    p.crates = n < 8 ? 0 : n < 20 ? 1 : endless ? ri(r, 0, 2) : n < 26 ? 2 : 1;
+    p.oneway = n < 30 ? 0 : endless ? ri(r, 0, 2) : 1;
+    p.anchors = n < 22 ? 0 : endless ? ri(r, 1, 3) : Math.min(3, 1 + Math.floor((n - 22) / 9));
+    p.puzzle = isPuzzle(n);
+    p.free += 2 * p.oneway;
     p.sleepers = n < 12 ? 0 : Math.min(5, 2 + Math.floor((n - 12) / 7));
     p.mystery = n < 16 ? 0 : Math.min(6, 2 + Math.floor((n - 16) / 6));
     p.tpi = Math.max(2.4, 5.2 - n * 0.06);
@@ -530,12 +576,15 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   function build(n, p, r) {
     var S = p.shelves, F = p.free, depth = p.depth;
     var i, k;
-    // Caisses
-    var crateIdx = [];
-    if (p.crates) {
-      var cands = shuffle(r, Array.from({ length: S }, function (_, x) { return x; }));
-      crateIdx = cands.slice(0, p.crates);
-    }
+    // Étagères spéciales : caisses, portillons, toboggans (toutes distinctes)
+    var cands = shuffle(r, Array.from({ length: S }, function (_, x) { return x; }));
+    if (p.crates + p.gates + p.oneway > S - 3) return null;
+    var crateIdx = cands.slice(0, p.crates);
+    var gateIdx = cands.slice(p.crates, p.crates + p.gates);
+    var owIdx = cands.slice(p.crates + p.gates, p.crates + p.gates + p.oneway);
+    var isGate = {}, isOw = {};
+    gateIdx.forEach(function (s) { isGate[s] = 1; });
+    owIdx.forEach(function (s) { isOw[s] = 1; });
     var crateVal = {};
     crateIdx.forEach(function (s, x) { crateVal[s] = ri(r, 1, Math.min(3, 1 + Math.floor(n / 12))) + x; });
 
@@ -546,20 +595,23 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     var remaining = B, guard = 0;
     while (remaining > 0 && guard++ < 500) {
       var c2 = [];
-      for (i = 0; i < S; i++) if (backSizes[i].length < depth) c2.push(i);
+      for (i = 0; i < S; i++) if (backSizes[i].length < depth && !isOw[i]) c2.push(i);
       if (!c2.length) { depth++; continue; }
       var s = c2[Math.floor(r() * c2.length)];
       var size = Math.min(remaining, ri(r, 2, 3));
       backSizes[s].push(size); remaining -= size;
     }
 
-    // Cases libres à l'avant (uniquement sur les étagères ouvertes)
-    var openSlots = [];
-    for (i = 0; i < S; i++) if (!crateVal[i]) for (k = 0; k < 3; k++) openSlots.push([i, k]);
-    if (openSlots.length < F + 1) return null;
+    // Cases libres à l'avant (uniquement sur les étagères ouvertes).
+    // Un toboggan démarre avec 1 seul capy : 2 de ses cases sont libres d'office.
+    var openSlots = [], owFree = [];
+    owIdx.forEach(function (s) { shuffle(r, [0, 1, 2]).slice(0, 2).forEach(function (kk) { owFree.push([s, kk]); }); });
+    for (i = 0; i < S; i++) if (!crateVal[i] && !isGate[i] && !isOw[i]) for (k = 0; k < 3; k++) openSlots.push([i, k]);
+    var Frest = F - owFree.length;
+    if (openSlots.length < Frest + 1) return null;
     var freeSet = null;
     for (var tries = 0; tries < 40; tries++) {
-      var pick = shuffle(r, openSlots.slice()).slice(0, F);
+      var pick = owFree.concat(shuffle(r, openSlots.slice()).slice(0, Frest));
       var perShelf = {};
       pick.forEach(function (pp) { perShelf[pp[0]] = (perShelf[pp[0]] || 0) + 1; });
       var ok = true;
@@ -617,30 +669,54 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
         crate: crateVal[s] || 0
       };
     });
+    owIdx.forEach(function (s) { shelves[s].oneway = true; });
+    // Portillons : la clé est le type le moins présent derrière le portillon
+    gateIdx.forEach(function (s) {
+      var inside = {};
+      shelves[s].layers.forEach(function (row) { row.forEach(function (c) { if (c) inside[c.t] = (inside[c.t] || 0) + 1; }); });
+      var opts = shuffle(r, typeIds.slice()).sort(function (a, b) { return (inside[a] || 0) - (inside[b] || 0); });
+      shelves[s].gate = opts[0];
+    });
+    function plainShelf(x) { return !shelves[x].crate && shelves[x].gate == null && !shelves[x].oneway; }
+    // Capys en bouée : max 1 par étagère, rangée avant, étagères ordinaires
+    var nAnch = 0;
+    if (p.anchors) {
+      var ac = shuffle(r, shelves.map(function (_, x) { return x; }).filter(plainShelf));
+      for (i = 0; i < ac.length && nAnch < p.anchors; i++) {
+        var fa = shelves[ac[i]].layers[0].filter(Boolean);
+        if (fa.length < 2) continue;
+        fa[Math.floor(r() * fa.length)].anchor = true; nAnch++;
+      }
+    }
     // Dormeurs : max 1 par étagère, sur la rangée avant d'étagères ouvertes
     if (p.sleepers) {
-      var sc = shuffle(r, shelves.map(function (_, x) { return x; }).filter(function (x) { return !shelves[x].crate; }));
+      var sc = shuffle(r, shelves.map(function (_, x) { return x; }).filter(plainShelf));
       var placed = 0;
       for (i = 0; i < sc.length && placed < p.sleepers; i++) {
-        var fr = shelves[sc[i]].layers[0].filter(Boolean);
+        var fr = shelves[sc[i]].layers[0].filter(function (c) { return c && !c.anchor; });
         if (!fr.length) continue;
         fr[Math.floor(r() * fr.length)].sleep = true; placed++;
       }
     }
     if (p.mystery) {
-      var all = shuffle(r, cellsOf({ shelves: shelves }).filter(function (c) { return !c.sleep; }));
+      var all = shuffle(r, cellsOf({ shelves: shelves }).filter(function (c) { return !c.sleep && !c.anchor; }));
       for (i = 0; i < p.mystery && i < all.length; i++) all[i].myst = true;
     }
     var nCr = crateIdx.length;
     var time = total * p.tpi + nCr * 8 + p.sleepers * 4 + p.mystery * 3;
     time = Math.max(40, Math.ceil(time / 5) * 5);
     return {
-      n: n, types: typeIds, time: time, trios: trios, items: total, shelves: shelves,
-      features: { layers: B > 0, crate: nCr > 0, sleep: p.sleepers > 0, myst: p.mystery > 0 }
+      n: n, types: typeIds, time: time, trios: trios, items: total, shelves: shelves, puzzle: !!p.puzzle,
+      features: {
+        layers: B > 0, crate: nCr > 0, sleep: p.sleepers > 0, myst: p.mystery > 0,
+        anchor: nAnch > 0, gate: gateIdx.length > 0, oneway: owIdx.length > 0, puzzle: !!p.puzzle
+      }
     };
   }
 
-  function isOpenS(sh, matches) { return !(sh.crate > matches); }
+  function isOpenS(sh, matches, cleared) {
+    return !(sh.crate > matches) && !(sh.gate != null && !((cleared || 0) >> sh.gate & 1));
+  }
 
   function validate(lv) {
     var errs = [];
@@ -655,7 +731,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
         if (row[0] && row[1] && row[2] && row[0].t === row[1].t && row[1].t === row[2].t) errs.push('initial trio on shelf ' + s);
       });
       if (isOpenS(sh, 0)) {
-        front.forEach(function (c) { if (!c) free++; else if (!c.sleep) movable++; });
+        front.forEach(function (c) { if (!c) free++; else if (!c.sleep && !c.anchor && !sh.oneway) movable++; });
       }
     });
     if (free < 3) errs.push('not enough free slots (' + free + ')');
@@ -668,13 +744,17 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     limit = limit || 60000;
     var S = lv.shelves.length;
     var L = lv.shelves.map(function (sh) {
-      return sh.layers.map(function (row) { return row.map(function (c) { return c ? c.t + (c.sleep ? 100 : 0) : -1; }); });
+      return sh.layers.map(function (row) { return row.map(function (c) { return c ? c.t + (c.sleep ? 100 : 0) + (c.anchor ? 200 : 0) : -1; }); });
     });
+    // jetons : type 0-9, +100 endormi, +200 en bouée (immobile pour toujours)
     var crates = lv.shelves.map(function (sh) { return sh.crate || 0; });
+    var gates = lv.shelves.map(function (sh) { return sh.gate != null ? sh.gate : -1; });
+    var ow = lv.shelves.map(function (sh) { return !!sh.oneway; });
+    function open(s, st) { return crates[s] <= st.m && (gates[s] < 0 || ((st.km >> gates[s]) & 1) === 1); }
     var adj = [];
     for (var i = 0; i < S; i++) { adj.push([i]); for (var j = 0; j < S; j++) if (adjacent(i, j)) adj[i].push(j); }
 
-    var start = { fr: [], li: [], m: 0 };
+    var start = { fr: [], li: [], m: 0, km: 0 };
     for (i = 0; i < S; i++) { start.fr.push(L[i][0][0], L[i][0][1], L[i][0][2]); start.li.push(0); }
 
     function settle(st) {
@@ -682,12 +762,13 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       while (changed) {
         changed = false;
         for (var s = 0; s < S; s++) {
-          if (crates[s] > st.m) continue;
+          if (!open(s, st)) continue;
           var a = st.fr[s * 3], b = st.fr[s * 3 + 1], c = st.fr[s * 3 + 2];
           if (a >= 0 && b >= 0 && c >= 0 && a % 100 === b % 100 && b % 100 === c % 100) {
             st.fr[s * 3] = st.fr[s * 3 + 1] = st.fr[s * 3 + 2] = -1;
             st.m++;
-            adj[s].forEach(function (x) { for (var k = 0; k < 3; k++) if (st.fr[x * 3 + k] >= 100) st.fr[x * 3 + k] -= 100; });
+            st.km |= 1 << (a % 100);
+            adj[s].forEach(function (x) { for (var k = 0; k < 3; k++) { var v = st.fr[x * 3 + k]; if (v >= 100 && v < 200) st.fr[x * 3 + k] -= 100; } });
             changed = true;
           }
         }
@@ -720,7 +801,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       var res = [];
       var emptyTargetSeen = {};
       for (var a = 0; a < S; a++) {
-        if (crates[a] > st.m) continue;
+        if (ow[a] || !open(a, st)) continue;
         var seen = {};
         for (var ia = 0; ia < 3; ia++) {
           var tok = st.fr[a * 3 + ia];
@@ -730,7 +811,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
           for (var q = 0; q < 3; q++) if (q !== ia && st.fr[a * 3 + q] >= 0 && st.fr[a * 3 + q] % 100 === tok) sameA++;
           var cntA = 0; for (q = 0; q < 3; q++) if (st.fr[a * 3 + q] >= 0) cntA++;
           for (var b = 0; b < S; b++) {
-            if (b === a || crates[b] > st.m) continue;
+            if (b === a || !open(b, st)) continue;
             var ib = -1, same = 0, other = 0;
             for (q = 0; q < 3; q++) {
               var v = st.fr[b * 3 + q];
@@ -755,7 +836,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       return res;
     }
     function apply(st, mv) {
-      var ns = { fr: st.fr.slice(), li: st.li.slice(), m: st.m };
+      var ns = { fr: st.fr.slice(), li: st.li.slice(), m: st.m, km: st.km };
       ns.fr[mv.b * 3 + mv.ib] = ns.fr[mv.a * 3 + mv.ia];
       ns.fr[mv.a * 3 + mv.ia] = -1;
       settle(ns);
@@ -770,7 +851,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     function dfs(st) {
       if (done(st)) return true;
       if (++nodes > limit || path.length >= maxDepth) return false;
-      var k = key(st) + '#' + st.m;
+      var k = key(st) + '#' + st.m + '#' + st.km;
       if (visited.has(k)) return false;
       visited.add(k);
       var ms = moves(st);
@@ -787,24 +868,36 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     return path.map(function (mv) { return [mv.a, mv.b, mv.t]; });
   }
 
+  /* Graine gagnante connue pour chaque niveau de la campagne (relax*1000 + essai) :
+   * évite de recalculer les essais ratés au chargement. Régénérer avec
+   * `node tests/check-levels.js --hints` si le générateur change. */
+  var HINTS = {2:0, 3:0, 4:0, 5:0, 6:0, 7:1, 8:0, 9:0, 10:0, 11:0, 12:0, 13:0, 14:2, 15:0, 16:0, 17:0, 18:0, 19:2, 20:1, 21:7, 22:1, 23:4, 24:2, 25:0, 26:1, 27:1, 28:1, 29:0, 30:0, 31:21, 32:9, 33:2, 34:14, 35:15, 36:4, 37:3, 38:0, 39:4, 40:1020, 41:7, 42:1019, 43:4, 44:2002, 45:2000, 46:10, 47:2012, 48:4, 49:2016, 50:2007};
+
+  function tryBuild(n, relax, attempt) {
+    var r = rngFrom(hash2(n, attempt + relax * 1000));
+    var p = params(n, r);
+    if (relax >= 1) p.free += 1;
+    if (relax >= 2) { p.sleepers = Math.max(0, p.sleepers - 2); p.back = Math.max(0, p.back - 9); p.anchors = Math.max(p.anchors ? 1 : 0, p.anchors - 1); }
+    if (relax >= 3) { p.crates = 0; p.sleepers = 0; p.gates = Math.min(p.gates, 1); }
+    var cand = build(n, p, r);
+    if (!cand || !validate(cand).ok) return null;
+    var sol = solve(cand, 40000);
+    if (!sol) return null;
+    cand.solutionLength = sol.length; cand.seedAttempt = attempt + relax * 1000;
+    if (cand.puzzle) cand.moveLimit = sol.length + Math.max(3, Math.ceil(sol.length * 0.2));
+    return cand;
+  }
+
   var cache = {};
-  function makeLevel(n) {
+  function makeLevel(n, noHints) {
     if (cache[n]) return clone(cache[n]);
     var lv = null;
     if (n === 1) lv = level1();
     else {
+      var h = noHints ? null : HINTS[n];
+      if (h != null) lv = tryBuild(n, Math.floor(h / 1000), h % 1000);
       for (var relax = 0; relax < 4 && !lv; relax++) {
-        for (var attempt = 0; attempt < 25 && !lv; attempt++) {
-          var r = rngFrom(hash2(n, attempt + relax * 1000));
-          var p = params(n, r);
-          if (relax >= 1) p.free += 1;
-          if (relax >= 2) { p.sleepers = Math.max(0, p.sleepers - 2); p.back = Math.max(0, p.back - 9); }
-          if (relax >= 3) { p.crates = 0; p.sleepers = 0; }
-          var cand = build(n, p, r);
-          if (!cand || !validate(cand).ok) continue;
-          var sol = solve(cand, 40000);
-          if (sol) { cand.solutionLength = sol.length; cand.seedAttempt = attempt + relax * 1000; lv = cand; }
-        }
+        for (var attempt = 0; attempt < 25 && !lv; attempt++) lv = tryBuild(n, relax, attempt);
       }
     }
     if (!lv) lv = level1();
@@ -816,7 +909,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 
   return {
     NUM_TYPES: NUM_TYPES, MAIN_LEVELS: MAIN_LEVELS,
-    makeLevel: makeLevel, validate: validate, solve: solve, adjacent: adjacent,
+    makeLevel: makeLevel, validate: validate, isPuzzle: isPuzzle, solve: solve, adjacent: adjacent,
     cellsOf: cellsOf, rngFrom: rngFrom, params: params
   };
 });
@@ -916,7 +1009,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   var cache = {};
   function capySVG(t, o) {
     o = o || {};
-    var k = t + (o.sleep ? 's' : '') + (o.myst ? 'm' : '') + (o.plain ? 'p' : '');
+    var k = t + (o.sleep ? 's' : '') + (o.myst ? 'm' : '') + (o.plain ? 'p' : '') + (o.anchor ? 'a' : '');
     if (cache[k]) return cache[k];
     var T = TYPES[t] || TYPES[0];
     var body = o.myst ? '#BDB6CC' : T.body, dark = o.myst ? '#9891AB' : T.dark;
@@ -935,6 +1028,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     s += '<rect x="41.5" y="49" width="17" height="8.5" rx="4.2" fill="#5A3A2C"/><ellipse cx="46.5" cy="51.5" rx="2" ry="1" fill="#fff" opacity=".35"/>';
     s += '<path d="M44.5 63 Q47.2 66.5 50 63 Q52.8 66.5 55.5 63" stroke="#5A3A2C" stroke-width="2.1" fill="none" stroke-linecap="round"/>';
     s += '<ellipse cx="26" cy="56" rx="7" ry="4.2" fill="#FF8FA3" opacity=".6"/><ellipse cx="74" cy="56" rx="7" ry="4.2" fill="#FF8FA3" opacity=".6"/>';
+    if (o.anchor) {
+      // bouée rayée autour du ventre : ce capy ne bouge plus
+      s += '<ellipse cx="50" cy="86" rx="38" ry="10.5" fill="none" stroke="#FF8FA3" stroke-width="9"/>' +
+        '<ellipse cx="50" cy="86" rx="38" ry="10.5" fill="none" stroke="#fff" stroke-width="9" stroke-dasharray="11 19" stroke-dashoffset="4"/>' +
+        '<path d="M22 81 Q34 76.5 46 76" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".8"/>';
+    }
     if (o.sleep) {
       s += '<path d="M28.5 43 Q35 48.5 41.5 43 M58.5 43 Q65 48.5 71.5 43" stroke="#3B2418" stroke-width="2.8" fill="none" stroke-linecap="round"/>';
     } else if (!hideEyes) {
@@ -973,6 +1072,8 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     zen: '<svg viewBox="0 0 24 24"><path d="M12 4 Q16 9 12 14 Q8 9 12 4Z M12 14 Q18 10 21 13 Q17 17 12 14Z M12 14 Q6 10 3 13 Q7 17 12 14Z" fill="currentColor"/><path d="M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     map: '<svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="currentColor"/><path d="M9 4v14M15 6v14" stroke="#fff" stroke-width="1.6" opacity=".7"/></svg>',
     retry: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M18.5 2.5v5h-5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    paw: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="5.6" ry="4.6" fill="currentColor"/><circle cx="5.6" cy="10.2" r="2.5" fill="currentColor"/><circle cx="9.6" cy="6.3" r="2.5" fill="currentColor"/><circle cx="14.4" cy="6.3" r="2.5" fill="currentColor"/><circle cx="18.4" cy="10.2" r="2.5" fill="currentColor"/></svg>',
+    slide: '<svg viewBox="0 0 24 24"><path d="M12 3.5v13M6 11l6 6.5 6-6.5" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
   };
 
@@ -1212,7 +1313,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     undo: 'Annule le dernier déplacement.',
     shuffle: 'Mélange tous les capys visibles.',
     shelf: 'Ajoute une étagère bonus de 3 places pour ce niveau.',
-    freeze: 'Met le minuteur en pause pendant 15 secondes.'
+    freeze: 'Met le minuteur en pause pendant 15 secondes (en énigme : +3 coups).'
   };
   function defaults() {
     return {
@@ -1350,7 +1451,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   function renderMap() {
     var scroll = $('#map-scroll'), inner = $('#map-inner');
     inner.innerHTML = '';
-    var count = Math.max(40, save.unlocked + 8);
+    var count = Math.max(Lv.MAIN_LEVELS + 6, save.unlocked + 8);
     var gap = 100, top = 120, W = scroll.clientWidth || 360;
     var H = count * gap + top + 60;
     inner.style.height = H + 'px';
@@ -1399,6 +1500,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
         if (st) node.classList.add('done');
         if (n === save.unlocked) { node.classList.add('current'); node.insertAdjacentHTML('beforeend', '<span class="n-capy">' + Art.capySVG(0) + '</span>'); }
         if (n > Lv.MAIN_LEVELS) node.classList.add('endless');
+        if (Lv.isPuzzle(n)) { node.classList.add('puzzle'); node.insertAdjacentHTML('beforeend', '<span class="n-tag" data-icon="paw"></span>'); }
         var stars = '<span class="n-stars">';
         for (var k = 0; k < 3; k++) stars += '<span data-icon="star"' + (k < st ? ' class="on"' : '') + '></span>';
         node.insertAdjacentHTML('beforeend', stars + '</span>');
@@ -1430,12 +1532,15 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     G = {
       n: n, lv: lv, shelves: lv.shelves, pools: orders, matches: 0, score: 0, moves: 0,
       timeTotal: lv.time, timeLeft: lv.time, freezeUntil: 0, combo: 0, lastMatch: -1e9,
-      undo: [], busy: false, over: false, started: false, selected: null, extra: false, lastTimeText: ''
+      undo: [], busy: false, over: false, started: false, selected: null, extra: false, lastTimeText: '',
+      cleared: 0, puzzle: !!lv.puzzle, movesLeft: lv.moveLimit || 0
     };
     elMap.forEach(function (e) { e.remove(); }); elMap.clear();
     board.innerHTML = ''; shelfEls = [];
     show('game');
     $('#hud-level').textContent = n > Lv.MAIN_LEVELS ? n + ' ∞' : n;
+    $('#scr-game').classList.toggle('puzzle', G.puzzle);
+    $('#hud-timer > span').innerHTML = ICONS[G.puzzle ? 'paw' : 'timer'];
     buildPools();
     layoutBoard();
     renderBoard(null, true);
@@ -1465,7 +1570,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     if (!cand.length) return null;
     return cand[Math.floor(Math.random() * cand.length)];
   }
-  function isOpen(s) { var sh = G.shelves[s]; return !(sh.crate > G.matches); }
+  function isOpen(s) {
+    var sh = G.shelves[s];
+    return !(sh.crate > G.matches) && !(sh.gate != null && !((G.cleared >> sh.gate) & 1));
+  }
   function totalCells() { var n = 0; G.shelves.forEach(function (sh) { sh.layers.forEach(function (r) { r.forEach(function (x) { if (x) n++; }); }); }); return n; }
   function findCell(id) {
     for (var s = 0; s < G.shelves.length; s++) {
@@ -1474,7 +1582,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     }
     return null;
   }
-  function canMove(pos) { return pos && isOpen(pos.s) && !pos.cell.sleep; }
+  function canMove(pos) { return pos && isOpen(pos.s) && !pos.cell.sleep && !pos.cell.anchor && !G.shelves[pos.s].oneway; }
   function freeSlot(s, pref) {
     var f = G.shelves[s].layers[0];
     if (pref >= 0 && !f[pref]) return pref;
@@ -1490,7 +1598,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     var srcs = [], dsts = [];
     G.shelves.forEach(function (sh, s) {
       if (!isOpen(s)) return;
-      sh.layers[0].forEach(function (c) { if (c && !c.sleep) srcs.push(s); else if (!c) dsts.push(s); });
+      sh.layers[0].forEach(function (c) { if (c && !c.sleep && !c.anchor && !sh.oneway) srcs.push(s); else if (!c) dsts.push(s); });
     });
     for (var i = 0; i < srcs.length; i++) for (var j = 0; j < dsts.length; j++) if (srcs[i] !== dsts[j]) return true;
     return false;
@@ -1542,16 +1650,18 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     elMap.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
     board.innerHTML = ''; shelfEls = [];
     G.shelves.forEach(function (sh, s) {
-      var se = el('div', 'shelf' + (sh.extra ? ' extra' : ''));
+      var se = el('div', 'shelf' + (sh.extra ? ' extra' : '') + (sh.oneway ? ' oneway' : ''));
       se.dataset.s = s;
       if (s === G.shelves.length - 1 && G.shelves.length % 2 === 1) { se.style.gridColumn = '1 / -1'; se.style.width = 'calc(50% - 5px)'; se.style.justifySelf = 'center'; }
       se.innerHTML = '<div class="alcove"></div><div class="back-row"><div class="bslot"></div><div class="bslot"></div><div class="bslot"></div></div>' +
-        '<div class="plank"></div><div class="front-row"><div class="slot" data-k="0"></div><div class="slot" data-k="1"></div><div class="slot" data-k="2"></div></div><div class="more-badge hidden"></div>';
+        '<div class="plank"></div><div class="front-row"><div class="slot" data-k="0"></div><div class="slot" data-k="1"></div><div class="slot" data-k="2"></div></div><div class="more-badge hidden"></div>' +
+        (sh.oneway ? '<div class="ow-sign"><span data-icon="slide"></span>Toboggan</div>' : '');
+      hydrateIcons(se);
       board.appendChild(se);
       shelfEls.push({ root: se, slots: $$('.slot', se), bslots: $$('.bslot', se), more: $('.more-badge', se), crate: null });
     });
   }
-  function capySig(c) { return c.t + '|' + (c.sleep ? 1 : 0) + (c.myst ? 1 : 0); }
+  function capySig(c) { return c.t + '|' + (c.anchor ? 1 : 0) + (c.sleep ? 1 : 0) + (c.myst ? 1 : 0); }
   function makeCapyEl(c) {
     var e = el('div', 'capy');
     e.dataset.id = c.id;
@@ -1564,8 +1674,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     e.dataset.sig = capySig(c);
     e.dataset.t = c.myst ? '?' : c.t;
     e.classList.toggle('sleep', !!c.sleep);
-    e.innerHTML = '<div class="capy-in">' + Art.capySVG(c.t, { sleep: c.sleep, myst: c.myst }) + '</div>' + (c.sleep ? '<div class="zzz">Zzz</div>' : '');
-    e.setAttribute('aria-label', c.myst ? 'Capy mystère' : 'Capy ' + TYPES[c.t].name + (c.sleep ? ' endormi' : ''));
+    e.classList.toggle('anchor', !!c.anchor);
+    e.innerHTML = '<div class="capy-in">' + Art.capySVG(c.t, { sleep: c.sleep, myst: c.myst, anchor: c.anchor }) + '</div>' + (c.sleep ? '<div class="zzz">Zzz</div>' : '');
+    e.setAttribute('aria-label', c.myst ? 'Capy mystère' : 'Capy ' + TYPES[c.t].name + (c.sleep ? ' endormi' : '') + (c.anchor ? ' en bouée' : ''));
     if (wasMyst && !c.myst) { e.classList.remove('reveal'); void e.offsetWidth; e.classList.add('reveal'); }
   }
   function renderBoard(overrides, noAnim) {
@@ -1587,11 +1698,16 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       var se = shelfEls[s], front = sh.layers[0], back = sh.layers[1];
       for (var k = 0; k < 3; k++) { place(front[k], se.slots[k], 'front'); place(back ? back[k] : null, se.bslots[k], 'back'); }
       var hidden = 0; sh.layers.slice(2).forEach(function (r) { r.forEach(function (x) { if (x) hidden++; }); });
-      var rem = sh.crate - G.matches;
-      se.more.textContent = '+' + hidden; se.more.classList.toggle('hidden', !hidden || rem > 0);
-      if (rem > 0) {
-        if (!se.crate) { se.crate = el('div', 'crate', '<span class="c-lbl"><span data-icon="lock"></span><b></b></span>'); hydrateIcons(se.crate); se.root.appendChild(se.crate); }
-        $('b', se.crate).textContent = rem;
+      var rem = sh.crate - G.matches, locked = !isOpen(s);
+      se.more.textContent = '+' + hidden; se.more.classList.toggle('hidden', !hidden || locked);
+      if (locked) {
+        if (!se.crate) {
+          se.crate = sh.gate != null
+            ? el('div', 'crate gate', '<span class="c-lbl"><span data-icon="lock"></span><span class="g-capy">' + Art.capySVG(sh.gate) + '</span></span><i class="gf f1"></i><i class="gf f2"></i><i class="gf f3"></i>')
+            : el('div', 'crate', '<span class="c-lbl"><span data-icon="lock"></span><b></b></span>');
+          hydrateIcons(se.crate); se.root.appendChild(se.crate);
+        }
+        var bb = $('b', se.crate); if (bb) bb.textContent = rem;
       } else if (se.crate) {
         var cr = se.crate; se.crate = null; cr.classList.add('open');
         if (!noAnim) { sfx('wake'); woodBits(se.root); }
@@ -1618,6 +1734,14 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   function updateTimer(force) {
     if (!G) return;
     var pill = $('#hud-timer'), b = $('#hud-time');
+    if (G.puzzle) {
+      var mt = G.movesLeft + (G.movesLeft > 1 ? ' coups' : ' coup');
+      if (mt !== G.lastTimeText || force) { b.textContent = mt; G.lastTimeText = mt; }
+      pill.classList.add('moves'); pill.classList.remove('relax', 'frozen');
+      pill.classList.toggle('low', G.movesLeft <= 3);
+      return;
+    }
+    pill.classList.remove('moves');
     var relaxed = save.settings.relaxed;
     var frozen = !relaxed && performance.now() < G.freezeUntil;
     var txt = relaxed ? '∞' : fmtTime(G.timeLeft);
@@ -1632,7 +1756,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       if (n > 0) { c.textContent = n; c.classList.remove('buy'); }
       else { c.textContent = '+'; c.classList.add('buy'); }
       b.setAttribute('aria-label', BOOST_NAME[k] + ' (' + n + ')');
-      b.classList.toggle('active', k === 'freeze' && G && performance.now() < G.freezeUntil);
+      b.classList.toggle('active', k === 'freeze' && G && !G.puzzle && performance.now() < G.freezeUntil);
     });
   }
 
@@ -1754,7 +1878,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
         if (k >= 0) { doMove(sel.s, sel.k, d.s, k); return; }
         if (pos && canMove(pos)) { select(pos); return; }
         shakeShelf(d.s); sfx('error'); vib(15);
-        if (!isOpen(d.s)) toast('Cette caisse est encore fermée');
+        if (!isOpen(d.s)) toast(lockMsg(d.s));
         else toast('Plus de place ici');
         return;
       }
@@ -1763,19 +1887,27 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     }
     if (pos) {
       if (canMove(pos)) { select(pos); return; }
-      if (pos.cell.sleep) {
+      var why = pos.cell.sleep ? 'Chut… il fait la sieste. Fais un trio à côté !'
+        : pos.cell.anchor ? 'Il ne quitte pas sa bouée ! Amène-lui deux copains ' + TYPES[pos.cell.t].name + '.'
+        : G.shelves[pos.s].oneway && isOpen(pos.s) ? 'Toboggan : on peut y glisser des capys, pas les reprendre !' : null;
+      if (why) {
         var e = elMap.get(pos.cell.id);
         if (e) { e.classList.remove('nudge'); void e.offsetWidth; e.classList.add('nudge'); }
-        sfx('error'); toast('Chut… il fait la sieste. Fais un trio à côté !');
+        sfx('error'); toast(why);
         return;
       }
     }
-    if (!isOpen(d.s)) { shakeShelf(d.s); sfx('error'); toast('Encore ' + (G.shelves[d.s].crate - G.matches) + ' trio(s) pour ouvrir la caisse'); }
+    if (!isOpen(d.s)) { shakeShelf(d.s); sfx('error'); toast(lockMsg(d.s)); }
+  }
+  function lockMsg(s) {
+    var sh = G.shelves[s];
+    if (sh.crate > G.matches) return 'Encore ' + (sh.crate - G.matches) + ' trio(s) pour ouvrir la caisse';
+    return 'Fais un trio ' + TYPES[sh.gate].name + ' pour ouvrir le portillon';
   }
 
   /* ================= Déplacements & trios ================= */
   function snapshot() {
-    return { shelves: clone(G.shelves), pools: G.pools.slice(), matches: G.matches, score: G.score, moves: G.moves };
+    return { shelves: clone(G.shelves), pools: G.pools.slice(), matches: G.matches, score: G.score, moves: G.moves, cleared: G.cleared, movesLeft: G.movesLeft };
   }
   function doMove(fs, fk, ts, tk, overrides) {
     G.undo.push(snapshot()); if (G.undo.length > 40) G.undo.shift();
@@ -1784,6 +1916,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     c.myst = false;
     G.shelves[ts].layers[0][tk] = c;
     G.moves++;
+    if (G.puzzle) { G.movesLeft--; updateTimer(true); }
     startClock();
     deselect(true);
     slideIfEmpty(fs);
@@ -1818,6 +1951,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     var els = cells.map(function (c) { return extract(c.id); });
     sh.layers[0] = [null, null, null];
     G.matches++;
+    G.cleared |= 1 << t;
     var now = performance.now();
     G.combo = (now - G.lastMatch < 4000) ? G.combo + 1 : 1;
     G.lastMatch = now;
@@ -1834,7 +1968,8 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     var sr = relRect(shelfEls[s].root);
     if (pi >= 0) {
       pts = 100 * G.combo;
-      if (!save.settings.relaxed) G.timeLeft += 5;
+      if (G.puzzle) { G.movesLeft++; updateTimer(true); }
+      else if (!save.settings.relaxed) G.timeLeft += 5;
       G.pools[pi] = chooseOrder(pi);
       flyToPool(els, pi, t);
     } else {
@@ -1897,7 +2032,8 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     for (var i = 0; i < 8; i++) drop(cx, cy, i);
     for (i = 0; i < 4; i++) puff(cx + rand(-20, 20), cy - 10);
     sfx('splash'); vib(12);
-    if (!save.settings.relaxed && G && !G.over) floater(cx, r.y - 6, '+5 s', 'time');
+    if (G && G.puzzle) floater(cx, r.y - 6, '+1 coup', 'time');
+    else if (!save.settings.relaxed && G && !G.over) floater(cx, r.y - 6, '+5 s', 'time');
     setTimeout(function () { if (G) renderPool(pi, G.pools[pi], true); }, 380);
   }
   function poofAway(els, t) {
@@ -1921,6 +2057,11 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     if (totalCells() === 0) {
       G.over = true;
       setTimeout(win, 1250);
+      return;
+    }
+    if (G.puzzle && G.movesLeft <= 0) {
+      G.over = true;
+      setTimeout(function () { loseModal('moves'); }, 700);
       return;
     }
     if (!hasLegalMove()) {
@@ -2012,6 +2153,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       var snap = G.undo.pop();
       deselect(true);
       G.shelves = snap.shelves; G.pools = snap.pools; G.matches = snap.matches; G.score = snap.score; G.moves = snap.moves;
+      G.cleared = snap.cleared || 0; G.movesLeft = snap.movesLeft; updateTimer(true);
       G.over = false;
       for (var i = 0; i < 3; i++) renderPool(i, G.pools[i], false);
       renderBoard();
@@ -2020,7 +2162,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     }
     if (k === 'shuffle') {
       var spots = [];
-      G.shelves.forEach(function (sh, s) { if (!isOpen(s)) return; sh.layers[0].forEach(function (c, kk) { if (c && !c.sleep) spots.push({ s: s, k: kk, c: c }); }); });
+      G.shelves.forEach(function (sh, s) { if (!isOpen(s) || sh.oneway) return; sh.layers[0].forEach(function (c, kk) { if (c && !c.sleep && !c.anchor) spots.push({ s: s, k: kk, c: c }); }); });
       if (spots.length < 2) { toast('Pas assez de capys à mélanger'); return false; }
       G.undo.push(snapshot());
       var cells = spots.map(function (p) { return p.c; }), best = null, bestScore = -1;
@@ -2053,6 +2195,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       renderBoard();
       G.over = false;
       toast('Une étagère bonus apparaît !');
+      return true;
+    }
+    if (k === 'freeze' && G.puzzle) {
+      G.movesLeft += 3; updateTimer(true);
+      floater(app.clientWidth * 0.62, 70, '+3 coups', 'time');
+      toast('Une tasse de thé… +3 coups pour réfléchir');
       return true;
     }
     if (k === 'freeze') {
@@ -2097,6 +2245,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     });
   }
   function computeStars() {
+    if (G.puzzle) {
+      var sl = G.lv.solutionLength, slack = G.lv.moveLimit - sl;
+      return G.moves <= sl ? 3 : G.moves <= sl + Math.ceil(slack / 2) ? 2 : 1;
+    }
     if (save.settings.relaxed) {
       var par = Math.max(2, G.lv.solutionLength || Math.ceil(G.lv.items * 0.7));
       return G.moves <= par * 1.15 ? 3 : G.moves <= par * 1.7 ? 2 : 1;
@@ -2144,6 +2296,10 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       title = 'Le temps est écoulé…'; text = 'L\'eau a refroidi ! Encore un petit effort ?';
       acts += b.freeze > 0 ? '<button class="btn btn-sky" data-act="tea">Thé chaud +15 s ×' + b.freeze + '</button>' : '';
       acts += '<button class="btn btn-lemon" data-act="more"' + (save.leaves >= 40 ? '' : ' disabled') + '><span class="shop-price">+20 s — 40 <span class="mini-ico" data-icon="leaf"></span></span></button>';
+    } else if (kind === 'moves') {
+      title = 'Plus de coups !'; text = 'Les capys attendent encore leur bain… Réfléchis bien à l\'ordre de tes trios !';
+      acts += b.freeze > 0 ? '<button class="btn btn-sky" data-act="tea3">Thé chaud +3 coups ×' + b.freeze + '</button>' : '';
+      acts += '<button class="btn btn-lemon" data-act="more5"' + (save.leaves >= 40 ? '' : ' disabled') + '><span class="shop-price">+5 coups — 40 <span class="mini-ico" data-icon="leaf"></span></span></button>';
     } else {
       title = 'Plus de place !'; text = 'Les étagères sont pleines. Un coup de pouce ?';
       acts += '<button class="btn btn-sky" data-act="shelf">' + (b.shelf > 0 && !G.extra ? 'Serviette +1 étagère ×' + b.shelf : G.extra ? 'Serviette déjà utilisée' : 'Serviette — ' + BOOST_COST.shelf + ' 🍃') + '</button>';
@@ -2154,6 +2310,14 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       tea: function () {
         if (save.boosters.freeze <= 0) return;
         save.boosters.freeze--; persist(); G.timeLeft = 15; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+      },
+      tea3: function () {
+        if (save.boosters.freeze <= 0) return;
+        save.boosters.freeze--; persist(); G.movesLeft += 3; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+      },
+      more5: function () {
+        if (save.leaves < 40) return;
+        save.leaves -= 40; persist(); updateLeaves(); G.movesLeft += 5; G.over = false; closeModal(); updateTimer(true); sfx('coin');
       },
       more: function () {
         if (save.leaves < 40) return;
@@ -2239,6 +2403,34 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       };
     }
   };
+  TUTS.anchor = function () {
+    return {
+      title: 'Capy en bouée',
+      fig: '<div class="tc">' + Art.capySVG(8, { anchor: true }) + '</div>',
+      text: 'Bien installé dans sa bouée, ce capy <b>ne bouge plus</b>. C\'est à toi d\'amener deux copains identiques <b>sur son étagère</b>… et de libérer la place autour de lui !'
+    };
+  };
+  TUTS.puzzle = function () {
+    return {
+      title: 'Niveau énigme',
+      fig: '<div class="tc small paw-fig" data-icon="paw"></div>',
+      text: 'Pas de minuteur ici, mais un <b>nombre de coups limité</b>. Chaque trio envoyé dans un bassin rapporte <b>+1 coup</b>. Prends le temps de réfléchir avant de bouger !'
+    };
+  };
+  TUTS.gate = function () {
+    return {
+      title: 'Portillon fleuri',
+      fig: '<div class="crate-mini"><div class="crate gate"><span class="c-lbl"><span data-icon="lock"></span><span class="g-capy">' + Art.capySVG(4) + '</span></span></div></div>',
+      text: 'Ce portillon ne s\'ouvre qu\'après un <b>trio du capy dessiné dessus</b>. Choisis bien l\'ordre de tes trios !'
+    };
+  };
+  TUTS.oneway = function () {
+    return {
+      title: 'Toboggan',
+      fig: '<div class="tc small ow-fig" data-icon="slide"></div>',
+      text: 'On peut faire glisser des capys <b>dans</b> le toboggan, mais <b>jamais les en sortir</b>. N\'y dépose que ce qui formera un trio !'
+    };
+  };
   function runTutorials() {
     if (!G) return;
     var f = G.lv.features || {}, q = [];
@@ -2248,10 +2440,14 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     if (f.crate) q.push('crate');
     if (f.sleep) q.push('sleep');
     if (f.myst) q.push('myst');
+    if (f.anchor) q.push('anchor');
+    if (f.puzzle) q.push('puzzle');
+    if (f.gate) q.push('gate');
+    if (f.oneway) q.push('oneway');
     q = q.filter(function (k) { return !save.tut[k]; });
     (function next() {
       var k = q.shift();
-      if (!k || !G) { closeModal(); showHint(); return; }
+      if (!k || !G) { closeModal(); showHint(); if (G && G.puzzle) toast('Énigme : ' + G.movesLeft + ' coups pour tout ranger'); return; }
       var t = TUTS[k]();
       openModal('<h2>' + t.title + '</h2><div class="tut-figure">' + t.fig + '</div><p>' + t.text + '</p><div class="actions"><button class="btn btn-mint" data-act="ok">Compris !</button></div>', {
         ok: function () { save.tut[k] = 1; persist(); next(); }
@@ -2273,6 +2469,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     requestAnimationFrame(frame);
     var dt = Math.min(0.1, (ts - lastTs) / 1000 || 0); lastTs = ts;
     if (!G || screen !== 'game' || G.over || modalOpen || document.hidden) return;
+    if (G.puzzle) return;
     if (!save.settings.relaxed && G.started) {
       if (performance.now() >= G.freezeUntil) G.timeLeft -= dt;
       if (G.timeLeft <= 0) { G.timeLeft = 0; updateTimer(true); timeUp(); return; }
@@ -2294,7 +2491,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     get G() { return G; },
     get save() { return save; },
     startLevel: startLevel,
-    solveCurrent: function () { return G ? Lv.solve({ shelves: G.shelves.map(function (sh) { var c = clone(sh); if (c.crate) c.crate = Math.max(0, c.crate - G.matches); return c; }) }, 200000) : null; },
+    solveCurrent: function () { return G ? Lv.solve({ shelves: G.shelves.map(function (sh) { var c = clone(sh); if (c.crate) c.crate = Math.max(0, c.crate - G.matches); if (c.gate != null && ((G.cleared >> c.gate) & 1)) delete c.gate; return c; }) }, 200000) : null; },
     closeModal: closeModal,
     render: function () { if (G) { layoutBoard(); renderBoard(null, true); } }
   };
