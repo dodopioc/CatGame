@@ -136,7 +136,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 .ts-rocks i:nth-child(5) { left: 44%; bottom: -14px; width: 42px; height: 22px; }
 .ts-rocks i:nth-child(6) { left: 30%; top: -8px; width: 30px; height: 18px; background: #A9D99A; box-shadow: inset -3px -3px 0 #86C276; }
 .ts-steam { position: absolute; inset: 0 0 60px; pointer-events: none; }
-.ts-steam i, .steam i { position: absolute; bottom: 0; width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.7); filter: blur(6px); animation: steam 4s ease-in infinite; opacity: 0; }
+.ts-steam i, .steam i { position: absolute; bottom: 0; width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.85) 0, rgba(255,255,255,.45) 40%, rgba(255,255,255,0) 70%); animation: steam 4s ease-in infinite; opacity: 0; }
 .ts-steam i:nth-child(1) { left: 20%; animation-delay: 0s; }
 .ts-steam i:nth-child(2) { left: 45%; animation-delay: 1s; }
 .ts-steam i:nth-child(3) { left: 66%; animation-delay: 2s; }
@@ -255,10 +255,11 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 .capy { position: absolute; inset: 0; z-index: 1; transform-origin: 0 0; }
 .capy-in { position: absolute; inset: 0; transition: transform .18s cubic-bezier(.3, 1.5, .5, 1); }
 .capy-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: block; }
-.capy.front .cg { animation: breathe 3.2s ease-in-out infinite; transform-origin: 50% 100%; transform-box: fill-box; animation-delay: var(--d, 0s); }
-.capy .eyes { animation: blink 5s infinite; transform-origin: 50% 44%; transform-box: view-box; animation-delay: var(--d, 0s); }
+/* Animations sur l'élément <svg> entier (composité par le GPU), jamais sur ses enfants : sinon tout le dessin est repeint à chaque image. */
+.capy.front .capy-svg { animation: breathe 3.2s ease-in-out infinite; transform-origin: 50% 100%; animation-delay: var(--d, 0s); }
+.capy .eyes { transform-origin: 50% 44%; transform-box: view-box; }
+.capy.blink .eyes { transform: scaleY(.1); }
 @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.025, .97); } }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
 .capy.back { pointer-events: none; }
 .capy.back .capy-svg { filter: saturate(.55) brightness(.92); opacity: .62; }
 .capy.back .zzz { display: none; }
@@ -270,7 +271,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 .capy.drag .capy-in { transition: none; }
 .capy.drag .capy-svg { filter: drop-shadow(0 10px 6px rgba(120, 70, 50, .3)); }
 .capy.sleep .capy-svg { filter: saturate(.75) brightness(.95); }
-.capy.sleep .cg { animation-duration: 5s !important; }
+.capy.sleep .capy-svg { animation-duration: 5s !important; }
 .zzz { position: absolute; right: -4%; top: -14%; font-weight: 900; color: #8B7BE0; font-size: calc(var(--cs) * .26); text-shadow: 0 0 3px #fff, 0 0 3px #fff; animation: zzz 2.4s ease-in-out infinite; pointer-events: none; z-index: 2; }
 @keyframes zzz { 0% { transform: translate(0, 4px) scale(.8); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(6px, -10px) scale(1.1); opacity: 0; } }
 .capy.nudge .capy-in { animation: nudge .4s; }
@@ -310,7 +311,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 .booster.disabled { opacity: .45; }
 
 /* Modales */
-.modal { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(120, 80, 110, .35); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: fadeIn .2s ease-out; }
+.modal { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(120, 80, 110, .42); animation: fadeIn .2s ease-out; }
 @keyframes fadeIn { from { opacity: 0; } }
 .card { position: relative; width: 100%; max-width: 340px; max-height: calc(100% - 20px); overflow-y: auto; background: var(--cream); border-radius: 30px; padding: 24px 20px 22px; text-align: center; box-shadow: 0 10px 0 #F1D6DF, 0 24px 40px rgba(110, 60, 90, .3); animation: cardIn .4s cubic-bezier(.3, 1.5, .5, 1) both; border: 4px solid #fff; }
 @keyframes cardIn { from { transform: translateY(30px) scale(.85); opacity: 0; } }
@@ -320,7 +321,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 .card .row { display: flex; gap: 10px; justify-content: center; }
 .card .actions .row .btn { flex: 1; padding: 0 12px; font-size: 18px; }
 .card .actions .btn { font-size: 19px; padding: 0 16px; }
-.card .m-capy { width: 120px; height: 120px; margin: -4px auto 4px; }
+.card .m-capy { position: relative; width: 120px; height: 120px; margin: -4px auto 4px; }
 .card .m-capy.dance { animation: dance .7s ease-in-out infinite; transform-origin: 50% 100%; }
 .card .m-capy.sad { animation: sad 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
 @keyframes dance { 0%, 100% { transform: rotate(-8deg) translateY(0); } 25% { transform: rotate(0) translateY(-12px) scale(1.04, .96); } 50% { transform: rotate(8deg) translateY(0); } 75% { transform: rotate(0) translateY(-12px); } }
@@ -367,12 +368,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   .logo-1 { font-size: 54px; } .logo-2 { font-size: 46px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .petal, .capy.front .cg, .capy .eyes, .bounce { animation: none !important; }
+  .petal, .capy.front .capy-svg, .bounce { animation: none !important; }
 }
 
 /* ===== Mécaniques avancées ===== */
 /* Capy en bouée : léger flottement */
-.capy.anchor.front .cg { animation: float 2.8s ease-in-out infinite; }
+.capy.anchor.front .capy-svg { animation: float 2.8s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-2.5%) rotate(1.5deg); } }
 
 /* Toboggan : on dépose, on ne reprend pas */
@@ -400,6 +401,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 .node.puzzle { color: #7C66D6; }
 .tut-figure .paw-fig { color: #8B7BE0; }
 .tut-figure .ow-fig { color: #3C9BCB; background: #E6F6FD; border-radius: 16px; padding: 8px; }
+.goal { margin: 6px 0 0; padding: 6px 12px; border-radius: 12px; background: #FFF4D6; color: #A87420; font-weight: 800; font-size: 14px; }
 
 </style>
 </head>
@@ -488,11 +490,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapyLevels = factory();
+  else { root.CapyLevels = factory(); root.CapyLevelsFactory = factory; } // la fabrique sert aussi au Web Worker
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
   var NUM_TYPES = 10;
+  var TYPE_NAMES = ['Yuzu', 'Couronne', 'Serviette', 'Lunettes', 'Fraise', 'Nœud', 'Feuille', 'Écharpe', 'Canard', 'Étoile'];
   var MAIN_LEVELS = 50;
 
   function rngFrom(seed) {
@@ -740,7 +743,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   }
 
   /* ---------- Solveur (DFS + heuristique + mémoïsation) ---------- */
-  function solve(lv, limit) {
+  /* exhaustive = true : exploration complète sans limite de profondeur ni raccourci
+   * d'équivalence, pour PROUVER qu'un état n'a plus de solution (voir analyze). */
+  function solve(lv, limit, exhaustive) {
     limit = limit || 60000;
     var S = lv.shelves.length;
     var L = lv.shelves.map(function (sh) {
@@ -820,7 +825,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
             if (ib < 0) continue;
             if (same === 0 && other === 0 && st.li[b] + 1 >= L[b].length) {
               var ek = a + ':' + tok;
-              if (emptyTargetSeen[ek]) continue; emptyTargetSeen[ek] = 1;
+              if (!exhaustive) { if (emptyTargetSeen[ek]) continue; emptyTargetSeen[ek] = 1; }
             }
             var score = 0;
             if (same === 2) score += 100;
@@ -862,6 +867,24 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
         if (nodes > limit) return false;
       }
       return false;
+    }
+    if (exhaustive) {
+      // DFS itérative (pas de récursion profonde) ; visited garantit la terminaison
+      if (done(start)) return { status: 'ok', len: 0 };
+      var stack = [{ st: start, ms: moves(start), i: 0 }];
+      visited.add(key(start) + '#' + start.m + '#' + start.km);
+      while (stack.length) {
+        var top = stack[stack.length - 1];
+        if (top.i >= top.ms.length) { stack.pop(); continue; }
+        var ns = apply(top.st, top.ms[top.i++]);
+        if (done(ns)) return { status: 'ok', len: stack.length };
+        var kk = key(ns) + '#' + ns.m + '#' + ns.km;
+        if (visited.has(kk)) continue;
+        visited.add(kk);
+        if (++nodes > limit) return { status: 'unknown', nodes: nodes };
+        stack.push({ st: ns, ms: moves(ns), i: 0 });
+      }
+      return { status: 'dead', nodes: nodes };
     }
     var ok = dfs(start);
     if (!ok) return null;
@@ -905,11 +928,48 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     cache[n] = lv;
     return clone(lv);
   }
+  /* Impasses évidentes, détectées instantanément (règles sûres : si l'une est vraie,
+   * plus aucune suite de coups ne peut gagner). lv : état courant au format niveau
+   * (caisses déjà décomptées, portillons ouverts retirés). Renvoie un message ou null. */
+  function deadReason(lv) {
+    var total = {}, sinks = {}, i;
+    lv.shelves.forEach(function (sh) { sh.layers.forEach(function (row) { row.forEach(function (c) { if (c) total[c.t] = (total[c.t] || 0) + 1; }); }); });
+    for (i = 0; i < lv.shelves.length; i++) {
+      var sh = lv.shelves[i], front = sh.layers[0].filter(Boolean);
+      if (sh.oneway && front.length) {
+        var types = {}; front.forEach(function (c) { types[c.t] = 1; });
+        if (Object.keys(types).length > 1) return 'Le toboggan mélange deux sortes de capys : ils ne pourront plus jamais former un trio.';
+        sinks[front[0].t] = (sinks[front[0].t] || 0) + 1;
+      }
+      front.forEach(function (c) { if (c.anchor) sinks[c.t] = (sinks[c.t] || 0) + 1; });
+    }
+    // chaque bouée et chaque toboggan entamé réclame son propre trio de la même sorte
+    for (var t in sinks) if (sinks[t] * 3 > (total[t] || 0)) return 'Il ne reste plus assez de capys ' + (TYPE_NAMES[t] || '') + ' pour compléter tous les trios commencés.';
+    for (i = 0; i < lv.shelves.length; i++) {
+      var g = lv.shelves[i];
+      if (g.gate == null) continue;
+      var inside = 0; g.layers.forEach(function (row) { row.forEach(function (c) { if (c && c.t === g.gate) inside++; }); });
+      if ((total[g.gate] || 0) - inside < 3) return 'La clé du portillon est enfermée derrière lui : il ne pourra plus s\'ouvrir.';
+    }
+    return null;
+  }
+
+  /* 'ok' : une solution existe ; 'dead' : prouvé impossible ; 'unknown' : recherche trop longue. */
+  function analyze(lv, limit) {
+    // 1) recherche rapide (heuristique, profondeur bornée) : trouve vite une solution s'il y en a une
+    var quick = solve(lv, 15000);
+    if (quick) return { status: 'ok', len: quick.length };
+    // 2) exploration complète pour prouver l'impasse
+    return solve(lv, limit || 40000, true);
+  }
+  function prime(n, lv) { if (!cache[n] && lv) cache[n] = lv; }
+  function isCached(n) { return !!cache[n] || n === 1; }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   return {
     NUM_TYPES: NUM_TYPES, MAIN_LEVELS: MAIN_LEVELS,
-    makeLevel: makeLevel, validate: validate, isPuzzle: isPuzzle, solve: solve, adjacent: adjacent,
+    makeLevel: makeLevel, validate: validate, isPuzzle: isPuzzle, analyze: analyze, deadReason: deadReason, prime: prime, isCached: isCached, solve: solve, adjacent: adjacent,
     cellsOf: cellsOf, rngFrom: rngFrom, params: params
   };
 });
@@ -1100,7 +1160,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     var len = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, len, ctx.sampleRate);
     for (var c = 0; c < 2; c++) {
       var d = buf.getChannelData(c);
-      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      // décroissance exponentielle par multiplication : bien plus léger que Math.pow à chaque échantillon
+      var env = 1, k = Math.exp(-decay * 2.3 / len);
+      for (var i = 0; i < len; i++) { d[i] = (Math.random() * 2 - 1) * env; env *= k; }
     }
     return buf;
   }
@@ -1114,7 +1176,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 3;
     master.connect(comp); comp.connect(ctx.destination);
-    var rev = ctx.createConvolver(); rev.buffer = impulse(2.4, 2.6);
+    var rev = ctx.createConvolver(); rev.buffer = impulse(1.5, 2.6);
     revIn = ctx.createGain(); revIn.gain.value = 1;
     var revOut = ctx.createGain(); revOut.gain.value = 0.32;
     revIn.connect(rev); rev.connect(revOut); revOut.connect(master);
@@ -1344,7 +1406,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   var toastT = 0;
   function toast(msg) {
     var t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 2000);
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, msg.length > 45 ? 3400 : 2000);
   }
 
   /* ================= Écrans ================= */
@@ -1445,6 +1507,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
 
   /* ================= Carte ================= */
   function openMap() {
+    pregen(save.unlocked);
     show('map');
     renderMap();
   }
@@ -1524,16 +1587,68 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   var shelfEls = [];          // éléments d'étagères
   var poolEls = [];
 
+  /* ===== Calculs en arrière-plan (Web Worker) =====
+     Génère à l'avance les niveaux du mode infini et cherche les impasses
+     sans bloquer l'écran. Si le navigateur refuse le worker, le jeu marche quand même. */
+  var worker = null;
+  try {
+    var wsrc = 'var Lv=(' + window.CapyLevelsFactory.toString() + ')();' +
+      'onmessage=function(e){var d=e.data;try{' +
+      'if(d.type==="gen"){postMessage({type:"gen",n:d.n,lv:Lv.makeLevel(d.n)});}' +
+      'else{postMessage({type:"check",id:d.id,res:Lv.analyze(d.lv,d.limit)});}' +
+      '}catch(err){postMessage({type:d.type,id:d.id,n:d.n,err:String(err)});}};';
+    worker = new Worker(URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' })));
+    worker.onmessage = function (e) {
+      var d = e.data;
+      if (d.type === 'gen') { genBusy[d.n] = false; if (d.lv) Lv.prime(d.n, d.lv); return; }
+      chk.busy = false;
+      if (d.res && d.res.status === 'dead' && d.id === chk.seq && G && !G.over && !G.busy) declareDead(null);
+      pumpCheck();
+    };
+    worker.onerror = function () { worker = null; };
+  } catch (e) { worker = null; }
+  var genBusy = {};
+  function pregen(n) {
+    if (!worker || n < 2 || Lv.isCached(n) || genBusy[n]) return;
+    genBusy[n] = true; worker.postMessage({ type: 'gen', n: n });
+  }
+  /* État courant au format « niveau » pour le solveur (caisses décomptées, portillons ouverts retirés) */
+  function solverState() {
+    return { shelves: G.shelves.map(function (sh) {
+      var c = clone(sh);
+      if (c.crate) c.crate = Math.max(0, c.crate - G.matches);
+      if (c.gate != null && ((G.cleared >> c.gate) & 1)) delete c.gate;
+      return c;
+    }) };
+  }
+  var chk = { seq: 0, busy: false, pending: false };
+  function invalidateCheck() { chk.seq++; chk.pending = false; }
+  function requestDeadCheck() { chk.pending = true; pumpCheck(); }
+  function pumpCheck() {
+    if (!worker || chk.busy || !chk.pending || !G || G.over) return;
+    chk.pending = false;
+    // la preuve complète n'aboutit qu'en fin de partie : inutile de chauffer le téléphone avant
+    if (totalCells() > 33) return;
+    chk.busy = true;
+    worker.postMessage({ type: 'check', id: chk.seq, lv: solverState(), limit: 25000 });
+  }
+  function declareDead(why) {
+    if (!G || G.over) return;
+    G.over = true; G.deadWhy = why;
+    setTimeout(function () { loseModal('dead'); }, 650);
+  }
+
   function startLevel(n) {
     closeModal();
     clearFx();
+    invalidateCheck();
     var lv = Lv.makeLevel(n);
     var orders = pickInitialOrders(lv);
     G = {
       n: n, lv: lv, shelves: lv.shelves, pools: orders, matches: 0, score: 0, moves: 0,
       timeTotal: lv.time, timeLeft: lv.time, freezeUntil: 0, combo: 0, lastMatch: -1e9,
       undo: [], busy: false, over: false, started: false, selected: null, extra: false, lastTimeText: '',
-      cleared: 0, puzzle: !!lv.puzzle, movesLeft: lv.moveLimit || 0
+      cleared: 0, puzzle: !!lv.puzzle, movesLeft: lv.moveLimit || 0, boosted: false, deadWhy: null
     };
     elMap.forEach(function (e) { e.remove(); }); elMap.clear();
     board.innerHTML = ''; shelfEls = [];
@@ -1547,6 +1662,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     updateBoosters();
     updateTimer(true);
     setTimeout(function () { runTutorials(); }, 350);
+    pregen(n + 1);
   }
 
   function remainingCounts() {
@@ -1910,6 +2026,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     return { shelves: clone(G.shelves), pools: G.pools.slice(), matches: G.matches, score: G.score, moves: G.moves, cleared: G.cleared, movesLeft: G.movesLeft };
   }
   function doMove(fs, fk, ts, tk, overrides) {
+    invalidateCheck();
     G.undo.push(snapshot()); if (G.undo.length > 40) G.undo.shift();
     var c = G.shelves[fs].layers[0][fk];
     G.shelves[fs].layers[0][fk] = null;
@@ -2067,7 +2184,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     if (!hasLegalMove()) {
       G.over = true;
       setTimeout(function () { loseModal('stuck'); }, 700);
+      return;
     }
+    // Impasse ? règles instantanées, puis preuve complète en arrière-plan en fin de partie
+    var why = Lv.deadReason(solverState());
+    if (why) { declareDead(why); return; }
+    requestDeadCheck();
   }
 
   /* ================= Particules ================= */
@@ -2143,7 +2265,9 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     if ((save.boosters[k] || 0) <= 0) { shopModal(k, fromModal); return false; }
     var ok = applyBooster(k);
     if (ok) {
+      G.boosted = true;
       save.boosters[k]--; persist(); updateBoosters(); sfx('booster'); vib(20);
+      if (k === 'undo' || k === 'shelf') { invalidateCheck(); setTimeout(afterSettle, 350); }
     }
     return ok;
   }
@@ -2234,7 +2358,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   $('#btn-pause').addEventListener('click', function () { if (!G || G.over) return; sfx('click'); pauseModal(); });
   function pauseModal() {
     deselect(true);
-    openModal('<div class="m-capy">' + Art.capySVG(2, { sleep: true }) + '</div><h2>Pause</h2><p>Les capys se prélassent en t\'attendant.</p><div class="actions">' +
+    openModal('<div class="m-capy">' + Art.capySVG(2, { sleep: true }) + '</div><h2>Pause</h2><p>Les capys se prélassent en t\'attendant.</p><p class="goal">3 étoiles : ' + starGoal() + '.</p><div class="actions">' +
       '<button class="btn btn-mint" data-act="resume"><span class="mini-ico" data-icon="play"></span>Reprendre</button>' +
       '<div class="row"><button class="btn btn-sky" data-act="retry"><span class="mini-ico" data-icon="retry"></span>Rejouer</button><button class="btn btn-lilac" data-act="map"><span class="mini-ico" data-icon="map"></span>Carte</button></div>' +
       '<button class="btn btn-ghost" data-act="settings"><span class="mini-ico" data-icon="gear"></span>Paramètres</button></div>', {
@@ -2244,17 +2368,28 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       settings: function () { openSettings(pauseModal); }
     });
   }
+  /* Étoiles (plus exigeant) : 3 étoiles = objectif atteint ET aucun coup de pouce.
+     Un coup de pouce (bonus, temps ou coups achetés) plafonne à 2 étoiles. */
+  var STAR_TIME = 0.55;
+  function parMoves() { return Math.max(2, G.lv.solutionLength || Math.ceil(G.lv.items * 0.7)); }
   function computeStars() {
+    var s;
     if (G.puzzle) {
       var sl = G.lv.solutionLength, slack = G.lv.moveLimit - sl;
-      return G.moves <= sl ? 3 : G.moves <= sl + Math.ceil(slack / 2) ? 2 : 1;
+      s = G.moves <= sl ? 3 : G.moves <= sl + Math.ceil(slack / 2) ? 2 : 1;
+    } else if (save.settings.relaxed) {
+      var par = parMoves();
+      s = G.moves <= par ? 3 : G.moves <= Math.ceil(par * 1.35) ? 2 : 1;
+    } else {
+      var ratio = G.timeLeft / G.timeTotal;
+      s = ratio >= STAR_TIME ? 3 : ratio >= 0.3 ? 2 : 1;
     }
-    if (save.settings.relaxed) {
-      var par = Math.max(2, G.lv.solutionLength || Math.ceil(G.lv.items * 0.7));
-      return G.moves <= par * 1.15 ? 3 : G.moves <= par * 1.7 ? 2 : 1;
-    }
-    var ratio = G.timeLeft / G.timeTotal;
-    return ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+    return G.boosted ? Math.min(2, s) : s;
+  }
+  function starGoal() {
+    if (G.puzzle) return 'finir en ' + G.lv.solutionLength + ' coups maximum, sans coup de pouce';
+    if (save.settings.relaxed) return 'finir en ' + parMoves() + ' coups maximum, sans coup de pouce';
+    return 'finir avec au moins ' + fmtTime(G.timeTotal * STAR_TIME) + ' restantes, sans coup de pouce';
   }
   function win() {
     if (!G) return;
@@ -2272,6 +2407,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       '<div class="stars"><span data-icon="star"></span><span data-icon="star"></span><span data-icon="star"></span></div>' +
       '<div class="reward">+<b id="rw">0</b><span data-icon="leaf"></span></div>' +
       '<p class="score-line">Score : ' + G.score + ' · ' + G.moves + ' coups' + (firstClear ? '<br>Bonus première victoire !' : '') + '</p>' +
+      (stars < 3 ? '<p class="goal">3 étoiles : ' + starGoal() + '.</p>' : '') +
       '<div class="actions"><button class="btn btn-mint" data-act="next">Niveau suivant</button><div class="row"><button class="btn btn-sky" data-act="retry">Rejouer</button><button class="btn btn-lilac" data-act="map">Carte</button></div></div>';
     openModal(html, {
       next: function () { startLevel(n + 1); },
@@ -2300,6 +2436,11 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       title = 'Plus de coups !'; text = 'Les capys attendent encore leur bain… Réfléchis bien à l\'ordre de tes trios !';
       acts += b.freeze > 0 ? '<button class="btn btn-sky" data-act="tea3">Thé chaud +3 coups ×' + b.freeze + '</button>' : '';
       acts += '<button class="btn btn-lemon" data-act="more5"' + (save.leaves >= 40 ? '' : ' disabled') + '><span class="shop-price">+5 coups — 40 <span class="mini-ico" data-icon="leaf"></span></span></button>';
+    } else if (kind === 'dead') {
+      title = 'Plus de solution…';
+      text = (G.deadWhy || 'Quoi que tu fasses, ces capys ne pourront plus tous rejoindre le bain.') + ' Un retour en arrière ?';
+      acts += '<button class="btn btn-lemon" data-act="undo">' + (b.undo > 0 ? 'Sieste (annuler) ×' + b.undo : 'Sieste — ' + BOOST_COST.undo + ' 🍃') + '</button>';
+      if (!G.extra) acts += '<button class="btn btn-sky" data-act="shelf">' + (b.shelf > 0 ? 'Serviette +1 étagère ×' + b.shelf : 'Serviette — ' + BOOST_COST.shelf + ' 🍃') + '</button>';
     } else {
       title = 'Plus de place !'; text = 'Les étagères sont pleines. Un coup de pouce ?';
       acts += '<button class="btn btn-sky" data-act="shelf">' + (b.shelf > 0 && !G.extra ? 'Serviette +1 étagère ×' + b.shelf : G.extra ? 'Serviette déjà utilisée' : 'Serviette — ' + BOOST_COST.shelf + ' 🍃') + '</button>';
@@ -2309,19 +2450,19 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       '<div class="row"><button class="btn" data-act="retry">Recommencer</button><button class="btn btn-lilac" data-act="map">Carte</button></div></div>', {
       tea: function () {
         if (save.boosters.freeze <= 0) return;
-        save.boosters.freeze--; persist(); G.timeLeft = 15; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+        G.boosted = true; save.boosters.freeze--; persist(); G.timeLeft = 15; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
       },
       tea3: function () {
         if (save.boosters.freeze <= 0) return;
-        save.boosters.freeze--; persist(); G.movesLeft += 3; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+        G.boosted = true; save.boosters.freeze--; persist(); G.movesLeft += 3; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
       },
       more5: function () {
         if (save.leaves < 40) return;
-        save.leaves -= 40; persist(); updateLeaves(); G.movesLeft += 5; G.over = false; closeModal(); updateTimer(true); sfx('coin');
+        G.boosted = true; save.leaves -= 40; persist(); updateLeaves(); G.movesLeft += 5; G.over = false; closeModal(); updateTimer(true); sfx('coin');
       },
       more: function () {
         if (save.leaves < 40) return;
-        save.leaves -= 40; persist(); updateLeaves(); G.timeLeft = 20; G.over = false; closeModal(); updateTimer(true); sfx('coin');
+        G.boosted = true; save.leaves -= 40; persist(); updateLeaves(); G.timeLeft = 20; G.over = false; closeModal(); updateTimer(true); sfx('coin');
       },
       shelf: function () {
         if (G.extra) { toast('Serviette déjà utilisée sur ce niveau'); return; }
@@ -2339,7 +2480,7 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
       if (save.boosters[k] > 0) {
         G.busy = false;
         var ok = applyBooster(k);
-        if (ok) { save.boosters[k]--; persist(); updateBoosters(); sfx('booster'); G.over = false; setTimeout(afterSettle, 400); }
+        if (ok) { G.boosted = true; save.boosters[k]--; persist(); updateBoosters(); sfx('booster'); G.over = false; invalidateCheck(); setTimeout(afterSettle, 400); }
         else loseModal(kind);
       } else shopModal(k, back);
     }
@@ -2447,7 +2588,12 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     q = q.filter(function (k) { return !save.tut[k]; });
     (function next() {
       var k = q.shift();
-      if (!k || !G) { closeModal(); showHint(); if (G && G.puzzle) toast('Énigme : ' + G.movesLeft + ' coups pour tout ranger'); return; }
+      if (!k || !G) {
+        closeModal(); showHint();
+        if (G && G.puzzle) toast('Énigme : ' + G.movesLeft + ' coups pour tout ranger');
+        else if (G && G.n >= 3) toast('3 étoiles : ' + starGoal());
+        return;
+      }
       var t = TUTS[k]();
       openModal('<h2>' + t.title + '</h2><div class="tut-figure">' + t.fig + '</div><p>' + t.text + '</p><div class="actions"><button class="btn btn-mint" data-act="ok">Compris !</button></div>', {
         ok: function () { save.tut[k] = 1; persist(); next(); }
@@ -2464,19 +2610,34 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
   function clearHint() { $$('.capy.hint').forEach(function (e) { e.classList.toggle('hint', false); }); }
 
   /* ================= Boucle ================= */
-  var lastTs = 0;
-  function frame(ts) {
-    requestAnimationFrame(frame);
-    var dt = Math.min(0.1, (ts - lastTs) / 1000 || 0); lastTs = ts;
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Minuteur : 5 mises à jour par seconde suffisent (une boucle à 60 images/s
+     occupait le processeur pour rien). */
+  var lastTs = performance.now();
+  function tickClock() {
+    var ts = performance.now();
+    var dt = Math.min(0.5, (ts - lastTs) / 1000); lastTs = ts;
     if (!G || screen !== 'game' || G.over || modalOpen || document.hidden) return;
     if (G.puzzle) return;
     if (!save.settings.relaxed && G.started) {
-      if (performance.now() >= G.freezeUntil) G.timeLeft -= dt;
+      if (ts >= G.freezeUntil) G.timeLeft -= dt;
       if (G.timeLeft <= 0) { G.timeLeft = 0; updateTimer(true); timeUp(); return; }
     }
     updateTimer();
   }
-  requestAnimationFrame(frame);
+  setInterval(tickClock, 200);
+
+  /* Clignement des yeux : un seul capy à la fois, de temps en temps.
+     (Une animation CSS permanente sur les yeux forçait à repeindre tous les capys à chaque image.) */
+  setInterval(function () {
+    if (!G || screen !== 'game' || document.hidden || reduceMotion) return;
+    var list = [];
+    elMap.forEach(function (e) { if (e.classList.contains('front') && !e.classList.contains('sleep')) list.push(e); });
+    if (!list.length) return;
+    var e = list[Math.floor(Math.random() * list.length)];
+    e.classList.add('blink');
+    setTimeout(function () { e.classList.remove('blink'); }, 150);
+  }, 900);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && G && screen === 'game' && !G.over && !modalOpen) pauseModal();
   });
@@ -2491,7 +2652,8 @@ button { font-family: inherit; color: inherit; border: 0; background: none; padd
     get G() { return G; },
     get save() { return save; },
     startLevel: startLevel,
-    solveCurrent: function () { return G ? Lv.solve({ shelves: G.shelves.map(function (sh) { var c = clone(sh); if (c.crate) c.crate = Math.max(0, c.crate - G.matches); if (c.gate != null && ((G.cleared >> c.gate) & 1)) delete c.gate; return c; }) }, 200000) : null; },
+    solveCurrent: function () { return G ? Lv.solve(solverState(), 200000) : null; },
+    get worker() { return !!worker; },
     closeModal: closeModal,
     render: function () { if (G) { layoutBoard(); renderBoard(null, true); } }
   };

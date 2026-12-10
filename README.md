@@ -17,8 +17,8 @@ Sur ordinateur, le jeu s'affiche dans un cadre de la taille d'un téléphone, au
 2. **Trois capys identiques** sur la rangée avant d'une étagère forment un trio : ils s'envolent !
 3. Les **3 bassins** en haut sont des commandes. Si le trio correspond à un bassin, il plonge dedans : bonus de points et **+5 s**. Le bassin prend ensuite une nouvelle commande. Sinon, les capys disparaissent dans un nuage de cœurs (moins de points).
 4. Les trios faits à moins de 4 s d'intervalle déclenchent des **combos** (les notes montent à chaque trio).
-5. **Victoire :** il ne reste plus aucun capy. **Défaite :** le temps est écoulé, ou toutes les places sont prises sans trio possible.
-6. Tu gagnes 1 à 3 **étoiles** selon le temps restant (ou, en mode détente, selon le nombre de coups), et des **feuilles 🍃**.
+5. **Victoire :** il ne reste plus aucun capy. **Défaite :** le temps (ou le nombre de coups) est écoulé, toutes les places sont prises, ou **plus aucune solution n'existe** : le jeu le détecte et propose une Sieste pour revenir en arrière.
+6. Tu gagnes 1 à 3 **étoiles** et des **feuilles 🍃**. Pour **3 étoiles**, il faut finir avec au moins 55 % du temps restant (en mode détente et en énigme : ne pas dépasser le nombre de coups de référence), **sans aucun coup de pouce**. Un coup de pouce (bonus, temps ou coups achetés) plafonne à 2 étoiles. L'objectif est rappelé au début du niveau et dans la Pause.
 
 Chaque type de capy a sa propre couleur **et** son propre accessoire : yuzu, couronne de fleurs, serviette, lunettes de soleil, chapeau fraise, nœud, feuille, écharpe, canard en plastique, barrette étoile.
 
@@ -73,6 +73,21 @@ Chaque niveau est créé à partir d'une graine (le numéro du niveau), donc il 
 - laisse au moins 3 à 5 places libres sur les étagères ouvertes ;
 - évite les trios déjà formés au départ ;
 - **vérifie chaque niveau avec un solveur** (recherche en profondeur avec heuristique et mémoïsation) qui tient compte des rangées arrière, des caisses, des capys endormis, des bouées, des portillons et des toboggans. Si le solveur ne trouve pas de solution, le générateur essaie une autre graine, puis assouplit progressivement les contraintes.
+
+### Détection des parties perdues
+
+Après chaque coup, le jeu vérifie s'il reste une solution :
+
+- **règles instantanées** (`deadReason` dans `js/levels.js`) : toboggan contenant deux sortes de capys, plus assez de capys d'une sorte pour toutes les bouées et toboggans qui en attendent, clé d'un portillon enfermée derrière lui ;
+- **preuve complète** en fin de partie (33 capys ou moins) : le solveur explore toutes les suites de coups dans un Web Worker, sans bloquer l'écran. Il ne déclare la partie perdue que s'il a **tout** exploré sans trouver de solution ; s'il manque de temps, il ne conclut rien.
+
+### Performances
+
+- Les animations des capys s'appliquent à l'élément `<svg>` entier (géré par le GPU), jamais à ses parties internes, qui forçaient à repeindre tous les dessins à chaque image.
+- Les yeux clignent un capy à la fois (classe ajoutée brièvement en JavaScript).
+- Le minuteur se met à jour 5 fois par seconde au lieu de 60.
+- Pas de flou (`filter: blur`, `backdrop-filter`) sur des éléments animés.
+- Les niveaux du mode infini sont générés à l'avance dans le Web Worker.
 
 Pour vérifier les niveaux : `node tests/check-levels.js 60`
 

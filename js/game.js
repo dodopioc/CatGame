@@ -56,7 +56,7 @@
   var toastT = 0;
   function toast(msg) {
     var t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 2000);
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, msg.length > 45 ? 3400 : 2000);
   }
 
   /* ================= Écrans ================= */
@@ -157,6 +157,7 @@
 
   /* ================= Carte ================= */
   function openMap() {
+    pregen(save.unlocked);
     show('map');
     renderMap();
   }
@@ -236,16 +237,68 @@
   var shelfEls = [];          // éléments d'étagères
   var poolEls = [];
 
+  /* ===== Calculs en arrière-plan (Web Worker) =====
+     Génère à l'avance les niveaux du mode infini et cherche les impasses
+     sans bloquer l'écran. Si le navigateur refuse le worker, le jeu marche quand même. */
+  var worker = null;
+  try {
+    var wsrc = 'var Lv=(' + window.CapyLevelsFactory.toString() + ')();' +
+      'onmessage=function(e){var d=e.data;try{' +
+      'if(d.type==="gen"){postMessage({type:"gen",n:d.n,lv:Lv.makeLevel(d.n)});}' +
+      'else{postMessage({type:"check",id:d.id,res:Lv.analyze(d.lv,d.limit)});}' +
+      '}catch(err){postMessage({type:d.type,id:d.id,n:d.n,err:String(err)});}};';
+    worker = new Worker(URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' })));
+    worker.onmessage = function (e) {
+      var d = e.data;
+      if (d.type === 'gen') { genBusy[d.n] = false; if (d.lv) Lv.prime(d.n, d.lv); return; }
+      chk.busy = false;
+      if (d.res && d.res.status === 'dead' && d.id === chk.seq && G && !G.over && !G.busy) declareDead(null);
+      pumpCheck();
+    };
+    worker.onerror = function () { worker = null; };
+  } catch (e) { worker = null; }
+  var genBusy = {};
+  function pregen(n) {
+    if (!worker || n < 2 || Lv.isCached(n) || genBusy[n]) return;
+    genBusy[n] = true; worker.postMessage({ type: 'gen', n: n });
+  }
+  /* État courant au format « niveau » pour le solveur (caisses décomptées, portillons ouverts retirés) */
+  function solverState() {
+    return { shelves: G.shelves.map(function (sh) {
+      var c = clone(sh);
+      if (c.crate) c.crate = Math.max(0, c.crate - G.matches);
+      if (c.gate != null && ((G.cleared >> c.gate) & 1)) delete c.gate;
+      return c;
+    }) };
+  }
+  var chk = { seq: 0, busy: false, pending: false };
+  function invalidateCheck() { chk.seq++; chk.pending = false; }
+  function requestDeadCheck() { chk.pending = true; pumpCheck(); }
+  function pumpCheck() {
+    if (!worker || chk.busy || !chk.pending || !G || G.over) return;
+    chk.pending = false;
+    // la preuve complète n'aboutit qu'en fin de partie : inutile de chauffer le téléphone avant
+    if (totalCells() > 33) return;
+    chk.busy = true;
+    worker.postMessage({ type: 'check', id: chk.seq, lv: solverState(), limit: 25000 });
+  }
+  function declareDead(why) {
+    if (!G || G.over) return;
+    G.over = true; G.deadWhy = why;
+    setTimeout(function () { loseModal('dead'); }, 650);
+  }
+
   function startLevel(n) {
     closeModal();
     clearFx();
+    invalidateCheck();
     var lv = Lv.makeLevel(n);
     var orders = pickInitialOrders(lv);
     G = {
       n: n, lv: lv, shelves: lv.shelves, pools: orders, matches: 0, score: 0, moves: 0,
       timeTotal: lv.time, timeLeft: lv.time, freezeUntil: 0, combo: 0, lastMatch: -1e9,
       undo: [], busy: false, over: false, started: false, selected: null, extra: false, lastTimeText: '',
-      cleared: 0, puzzle: !!lv.puzzle, movesLeft: lv.moveLimit || 0
+      cleared: 0, puzzle: !!lv.puzzle, movesLeft: lv.moveLimit || 0, boosted: false, deadWhy: null
     };
     elMap.forEach(function (e) { e.remove(); }); elMap.clear();
     board.innerHTML = ''; shelfEls = [];
@@ -259,6 +312,7 @@
     updateBoosters();
     updateTimer(true);
     setTimeout(function () { runTutorials(); }, 350);
+    pregen(n + 1);
   }
 
   function remainingCounts() {
@@ -622,6 +676,7 @@
     return { shelves: clone(G.shelves), pools: G.pools.slice(), matches: G.matches, score: G.score, moves: G.moves, cleared: G.cleared, movesLeft: G.movesLeft };
   }
   function doMove(fs, fk, ts, tk, overrides) {
+    invalidateCheck();
     G.undo.push(snapshot()); if (G.undo.length > 40) G.undo.shift();
     var c = G.shelves[fs].layers[0][fk];
     G.shelves[fs].layers[0][fk] = null;
@@ -779,7 +834,12 @@
     if (!hasLegalMove()) {
       G.over = true;
       setTimeout(function () { loseModal('stuck'); }, 700);
+      return;
     }
+    // Impasse ? règles instantanées, puis preuve complète en arrière-plan en fin de partie
+    var why = Lv.deadReason(solverState());
+    if (why) { declareDead(why); return; }
+    requestDeadCheck();
   }
 
   /* ================= Particules ================= */
@@ -855,7 +915,9 @@
     if ((save.boosters[k] || 0) <= 0) { shopModal(k, fromModal); return false; }
     var ok = applyBooster(k);
     if (ok) {
+      G.boosted = true;
       save.boosters[k]--; persist(); updateBoosters(); sfx('booster'); vib(20);
+      if (k === 'undo' || k === 'shelf') { invalidateCheck(); setTimeout(afterSettle, 350); }
     }
     return ok;
   }
@@ -946,7 +1008,7 @@
   $('#btn-pause').addEventListener('click', function () { if (!G || G.over) return; sfx('click'); pauseModal(); });
   function pauseModal() {
     deselect(true);
-    openModal('<div class="m-capy">' + Art.capySVG(2, { sleep: true }) + '</div><h2>Pause</h2><p>Les capys se prélassent en t\'attendant.</p><div class="actions">' +
+    openModal('<div class="m-capy">' + Art.capySVG(2, { sleep: true }) + '</div><h2>Pause</h2><p>Les capys se prélassent en t\'attendant.</p><p class="goal">3 étoiles : ' + starGoal() + '.</p><div class="actions">' +
       '<button class="btn btn-mint" data-act="resume"><span class="mini-ico" data-icon="play"></span>Reprendre</button>' +
       '<div class="row"><button class="btn btn-sky" data-act="retry"><span class="mini-ico" data-icon="retry"></span>Rejouer</button><button class="btn btn-lilac" data-act="map"><span class="mini-ico" data-icon="map"></span>Carte</button></div>' +
       '<button class="btn btn-ghost" data-act="settings"><span class="mini-ico" data-icon="gear"></span>Paramètres</button></div>', {
@@ -956,17 +1018,28 @@
       settings: function () { openSettings(pauseModal); }
     });
   }
+  /* Étoiles (plus exigeant) : 3 étoiles = objectif atteint ET aucun coup de pouce.
+     Un coup de pouce (bonus, temps ou coups achetés) plafonne à 2 étoiles. */
+  var STAR_TIME = 0.55;
+  function parMoves() { return Math.max(2, G.lv.solutionLength || Math.ceil(G.lv.items * 0.7)); }
   function computeStars() {
+    var s;
     if (G.puzzle) {
       var sl = G.lv.solutionLength, slack = G.lv.moveLimit - sl;
-      return G.moves <= sl ? 3 : G.moves <= sl + Math.ceil(slack / 2) ? 2 : 1;
+      s = G.moves <= sl ? 3 : G.moves <= sl + Math.ceil(slack / 2) ? 2 : 1;
+    } else if (save.settings.relaxed) {
+      var par = parMoves();
+      s = G.moves <= par ? 3 : G.moves <= Math.ceil(par * 1.35) ? 2 : 1;
+    } else {
+      var ratio = G.timeLeft / G.timeTotal;
+      s = ratio >= STAR_TIME ? 3 : ratio >= 0.3 ? 2 : 1;
     }
-    if (save.settings.relaxed) {
-      var par = Math.max(2, G.lv.solutionLength || Math.ceil(G.lv.items * 0.7));
-      return G.moves <= par * 1.15 ? 3 : G.moves <= par * 1.7 ? 2 : 1;
-    }
-    var ratio = G.timeLeft / G.timeTotal;
-    return ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+    return G.boosted ? Math.min(2, s) : s;
+  }
+  function starGoal() {
+    if (G.puzzle) return 'finir en ' + G.lv.solutionLength + ' coups maximum, sans coup de pouce';
+    if (save.settings.relaxed) return 'finir en ' + parMoves() + ' coups maximum, sans coup de pouce';
+    return 'finir avec au moins ' + fmtTime(G.timeTotal * STAR_TIME) + ' restantes, sans coup de pouce';
   }
   function win() {
     if (!G) return;
@@ -984,6 +1057,7 @@
       '<div class="stars"><span data-icon="star"></span><span data-icon="star"></span><span data-icon="star"></span></div>' +
       '<div class="reward">+<b id="rw">0</b><span data-icon="leaf"></span></div>' +
       '<p class="score-line">Score : ' + G.score + ' · ' + G.moves + ' coups' + (firstClear ? '<br>Bonus première victoire !' : '') + '</p>' +
+      (stars < 3 ? '<p class="goal">3 étoiles : ' + starGoal() + '.</p>' : '') +
       '<div class="actions"><button class="btn btn-mint" data-act="next">Niveau suivant</button><div class="row"><button class="btn btn-sky" data-act="retry">Rejouer</button><button class="btn btn-lilac" data-act="map">Carte</button></div></div>';
     openModal(html, {
       next: function () { startLevel(n + 1); },
@@ -1012,6 +1086,11 @@
       title = 'Plus de coups !'; text = 'Les capys attendent encore leur bain… Réfléchis bien à l\'ordre de tes trios !';
       acts += b.freeze > 0 ? '<button class="btn btn-sky" data-act="tea3">Thé chaud +3 coups ×' + b.freeze + '</button>' : '';
       acts += '<button class="btn btn-lemon" data-act="more5"' + (save.leaves >= 40 ? '' : ' disabled') + '><span class="shop-price">+5 coups — 40 <span class="mini-ico" data-icon="leaf"></span></span></button>';
+    } else if (kind === 'dead') {
+      title = 'Plus de solution…';
+      text = (G.deadWhy || 'Quoi que tu fasses, ces capys ne pourront plus tous rejoindre le bain.') + ' Un retour en arrière ?';
+      acts += '<button class="btn btn-lemon" data-act="undo">' + (b.undo > 0 ? 'Sieste (annuler) ×' + b.undo : 'Sieste — ' + BOOST_COST.undo + ' 🍃') + '</button>';
+      if (!G.extra) acts += '<button class="btn btn-sky" data-act="shelf">' + (b.shelf > 0 ? 'Serviette +1 étagère ×' + b.shelf : 'Serviette — ' + BOOST_COST.shelf + ' 🍃') + '</button>';
     } else {
       title = 'Plus de place !'; text = 'Les étagères sont pleines. Un coup de pouce ?';
       acts += '<button class="btn btn-sky" data-act="shelf">' + (b.shelf > 0 && !G.extra ? 'Serviette +1 étagère ×' + b.shelf : G.extra ? 'Serviette déjà utilisée' : 'Serviette — ' + BOOST_COST.shelf + ' 🍃') + '</button>';
@@ -1021,19 +1100,19 @@
       '<div class="row"><button class="btn" data-act="retry">Recommencer</button><button class="btn btn-lilac" data-act="map">Carte</button></div></div>', {
       tea: function () {
         if (save.boosters.freeze <= 0) return;
-        save.boosters.freeze--; persist(); G.timeLeft = 15; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+        G.boosted = true; save.boosters.freeze--; persist(); G.timeLeft = 15; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
       },
       tea3: function () {
         if (save.boosters.freeze <= 0) return;
-        save.boosters.freeze--; persist(); G.movesLeft += 3; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
+        G.boosted = true; save.boosters.freeze--; persist(); G.movesLeft += 3; G.over = false; closeModal(); updateBoosters(); updateTimer(true); sfx('booster');
       },
       more5: function () {
         if (save.leaves < 40) return;
-        save.leaves -= 40; persist(); updateLeaves(); G.movesLeft += 5; G.over = false; closeModal(); updateTimer(true); sfx('coin');
+        G.boosted = true; save.leaves -= 40; persist(); updateLeaves(); G.movesLeft += 5; G.over = false; closeModal(); updateTimer(true); sfx('coin');
       },
       more: function () {
         if (save.leaves < 40) return;
-        save.leaves -= 40; persist(); updateLeaves(); G.timeLeft = 20; G.over = false; closeModal(); updateTimer(true); sfx('coin');
+        G.boosted = true; save.leaves -= 40; persist(); updateLeaves(); G.timeLeft = 20; G.over = false; closeModal(); updateTimer(true); sfx('coin');
       },
       shelf: function () {
         if (G.extra) { toast('Serviette déjà utilisée sur ce niveau'); return; }
@@ -1051,7 +1130,7 @@
       if (save.boosters[k] > 0) {
         G.busy = false;
         var ok = applyBooster(k);
-        if (ok) { save.boosters[k]--; persist(); updateBoosters(); sfx('booster'); G.over = false; setTimeout(afterSettle, 400); }
+        if (ok) { G.boosted = true; save.boosters[k]--; persist(); updateBoosters(); sfx('booster'); G.over = false; invalidateCheck(); setTimeout(afterSettle, 400); }
         else loseModal(kind);
       } else shopModal(k, back);
     }
@@ -1159,7 +1238,12 @@
     q = q.filter(function (k) { return !save.tut[k]; });
     (function next() {
       var k = q.shift();
-      if (!k || !G) { closeModal(); showHint(); if (G && G.puzzle) toast('Énigme : ' + G.movesLeft + ' coups pour tout ranger'); return; }
+      if (!k || !G) {
+        closeModal(); showHint();
+        if (G && G.puzzle) toast('Énigme : ' + G.movesLeft + ' coups pour tout ranger');
+        else if (G && G.n >= 3) toast('3 étoiles : ' + starGoal());
+        return;
+      }
       var t = TUTS[k]();
       openModal('<h2>' + t.title + '</h2><div class="tut-figure">' + t.fig + '</div><p>' + t.text + '</p><div class="actions"><button class="btn btn-mint" data-act="ok">Compris !</button></div>', {
         ok: function () { save.tut[k] = 1; persist(); next(); }
@@ -1176,19 +1260,34 @@
   function clearHint() { $$('.capy.hint').forEach(function (e) { e.classList.toggle('hint', false); }); }
 
   /* ================= Boucle ================= */
-  var lastTs = 0;
-  function frame(ts) {
-    requestAnimationFrame(frame);
-    var dt = Math.min(0.1, (ts - lastTs) / 1000 || 0); lastTs = ts;
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Minuteur : 5 mises à jour par seconde suffisent (une boucle à 60 images/s
+     occupait le processeur pour rien). */
+  var lastTs = performance.now();
+  function tickClock() {
+    var ts = performance.now();
+    var dt = Math.min(0.5, (ts - lastTs) / 1000); lastTs = ts;
     if (!G || screen !== 'game' || G.over || modalOpen || document.hidden) return;
     if (G.puzzle) return;
     if (!save.settings.relaxed && G.started) {
-      if (performance.now() >= G.freezeUntil) G.timeLeft -= dt;
+      if (ts >= G.freezeUntil) G.timeLeft -= dt;
       if (G.timeLeft <= 0) { G.timeLeft = 0; updateTimer(true); timeUp(); return; }
     }
     updateTimer();
   }
-  requestAnimationFrame(frame);
+  setInterval(tickClock, 200);
+
+  /* Clignement des yeux : un seul capy à la fois, de temps en temps.
+     (Une animation CSS permanente sur les yeux forçait à repeindre tous les capys à chaque image.) */
+  setInterval(function () {
+    if (!G || screen !== 'game' || document.hidden || reduceMotion) return;
+    var list = [];
+    elMap.forEach(function (e) { if (e.classList.contains('front') && !e.classList.contains('sleep')) list.push(e); });
+    if (!list.length) return;
+    var e = list[Math.floor(Math.random() * list.length)];
+    e.classList.add('blink');
+    setTimeout(function () { e.classList.remove('blink'); }, 150);
+  }, 900);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && G && screen === 'game' && !G.over && !modalOpen) pauseModal();
   });
@@ -1203,7 +1302,8 @@
     get G() { return G; },
     get save() { return save; },
     startLevel: startLevel,
-    solveCurrent: function () { return G ? Lv.solve({ shelves: G.shelves.map(function (sh) { var c = clone(sh); if (c.crate) c.crate = Math.max(0, c.crate - G.matches); if (c.gate != null && ((G.cleared >> c.gate) & 1)) delete c.gate; return c; }) }, 200000) : null; },
+    solveCurrent: function () { return G ? Lv.solve(solverState(), 200000) : null; },
+    get worker() { return !!worker; },
     closeModal: closeModal,
     render: function () { if (G) { layoutBoard(); renderBoard(null, true); } }
   };

@@ -12,11 +12,12 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapyLevels = factory();
+  else { root.CapyLevels = factory(); root.CapyLevelsFactory = factory; } // la fabrique sert aussi au Web Worker
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
   var NUM_TYPES = 10;
+  var TYPE_NAMES = ['Yuzu', 'Couronne', 'Serviette', 'Lunettes', 'Fraise', 'Nœud', 'Feuille', 'Écharpe', 'Canard', 'Étoile'];
   var MAIN_LEVELS = 50;
 
   function rngFrom(seed) {
@@ -264,7 +265,9 @@
   }
 
   /* ---------- Solveur (DFS + heuristique + mémoïsation) ---------- */
-  function solve(lv, limit) {
+  /* exhaustive = true : exploration complète sans limite de profondeur ni raccourci
+   * d'équivalence, pour PROUVER qu'un état n'a plus de solution (voir analyze). */
+  function solve(lv, limit, exhaustive) {
     limit = limit || 60000;
     var S = lv.shelves.length;
     var L = lv.shelves.map(function (sh) {
@@ -344,7 +347,7 @@
             if (ib < 0) continue;
             if (same === 0 && other === 0 && st.li[b] + 1 >= L[b].length) {
               var ek = a + ':' + tok;
-              if (emptyTargetSeen[ek]) continue; emptyTargetSeen[ek] = 1;
+              if (!exhaustive) { if (emptyTargetSeen[ek]) continue; emptyTargetSeen[ek] = 1; }
             }
             var score = 0;
             if (same === 2) score += 100;
@@ -386,6 +389,24 @@
         if (nodes > limit) return false;
       }
       return false;
+    }
+    if (exhaustive) {
+      // DFS itérative (pas de récursion profonde) ; visited garantit la terminaison
+      if (done(start)) return { status: 'ok', len: 0 };
+      var stack = [{ st: start, ms: moves(start), i: 0 }];
+      visited.add(key(start) + '#' + start.m + '#' + start.km);
+      while (stack.length) {
+        var top = stack[stack.length - 1];
+        if (top.i >= top.ms.length) { stack.pop(); continue; }
+        var ns = apply(top.st, top.ms[top.i++]);
+        if (done(ns)) return { status: 'ok', len: stack.length };
+        var kk = key(ns) + '#' + ns.m + '#' + ns.km;
+        if (visited.has(kk)) continue;
+        visited.add(kk);
+        if (++nodes > limit) return { status: 'unknown', nodes: nodes };
+        stack.push({ st: ns, ms: moves(ns), i: 0 });
+      }
+      return { status: 'dead', nodes: nodes };
     }
     var ok = dfs(start);
     if (!ok) return null;
@@ -429,11 +450,48 @@
     cache[n] = lv;
     return clone(lv);
   }
+  /* Impasses évidentes, détectées instantanément (règles sûres : si l'une est vraie,
+   * plus aucune suite de coups ne peut gagner). lv : état courant au format niveau
+   * (caisses déjà décomptées, portillons ouverts retirés). Renvoie un message ou null. */
+  function deadReason(lv) {
+    var total = {}, sinks = {}, i;
+    lv.shelves.forEach(function (sh) { sh.layers.forEach(function (row) { row.forEach(function (c) { if (c) total[c.t] = (total[c.t] || 0) + 1; }); }); });
+    for (i = 0; i < lv.shelves.length; i++) {
+      var sh = lv.shelves[i], front = sh.layers[0].filter(Boolean);
+      if (sh.oneway && front.length) {
+        var types = {}; front.forEach(function (c) { types[c.t] = 1; });
+        if (Object.keys(types).length > 1) return 'Le toboggan mélange deux sortes de capys : ils ne pourront plus jamais former un trio.';
+        sinks[front[0].t] = (sinks[front[0].t] || 0) + 1;
+      }
+      front.forEach(function (c) { if (c.anchor) sinks[c.t] = (sinks[c.t] || 0) + 1; });
+    }
+    // chaque bouée et chaque toboggan entamé réclame son propre trio de la même sorte
+    for (var t in sinks) if (sinks[t] * 3 > (total[t] || 0)) return 'Il ne reste plus assez de capys ' + (TYPE_NAMES[t] || '') + ' pour compléter tous les trios commencés.';
+    for (i = 0; i < lv.shelves.length; i++) {
+      var g = lv.shelves[i];
+      if (g.gate == null) continue;
+      var inside = 0; g.layers.forEach(function (row) { row.forEach(function (c) { if (c && c.t === g.gate) inside++; }); });
+      if ((total[g.gate] || 0) - inside < 3) return 'La clé du portillon est enfermée derrière lui : il ne pourra plus s\'ouvrir.';
+    }
+    return null;
+  }
+
+  /* 'ok' : une solution existe ; 'dead' : prouvé impossible ; 'unknown' : recherche trop longue. */
+  function analyze(lv, limit) {
+    // 1) recherche rapide (heuristique, profondeur bornée) : trouve vite une solution s'il y en a une
+    var quick = solve(lv, 15000);
+    if (quick) return { status: 'ok', len: quick.length };
+    // 2) exploration complète pour prouver l'impasse
+    return solve(lv, limit || 40000, true);
+  }
+  function prime(n, lv) { if (!cache[n] && lv) cache[n] = lv; }
+  function isCached(n) { return !!cache[n] || n === 1; }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   return {
     NUM_TYPES: NUM_TYPES, MAIN_LEVELS: MAIN_LEVELS,
-    makeLevel: makeLevel, validate: validate, isPuzzle: isPuzzle, solve: solve, adjacent: adjacent,
+    makeLevel: makeLevel, validate: validate, isPuzzle: isPuzzle, analyze: analyze, deadReason: deadReason, prime: prime, isCached: isCached, solve: solve, adjacent: adjacent,
     cellsOf: cellsOf, rngFrom: rngFrom, params: params
   };
 });

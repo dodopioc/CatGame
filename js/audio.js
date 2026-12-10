@@ -16,7 +16,9 @@
     var len = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, len, ctx.sampleRate);
     for (var c = 0; c < 2; c++) {
       var d = buf.getChannelData(c);
-      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      // décroissance exponentielle par multiplication : bien plus léger que Math.pow à chaque échantillon
+      var env = 1, k = Math.exp(-decay * 2.3 / len);
+      for (var i = 0; i < len; i++) { d[i] = (Math.random() * 2 - 1) * env; env *= k; }
     }
     return buf;
   }
@@ -30,7 +32,7 @@
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 3;
     master.connect(comp); comp.connect(ctx.destination);
-    var rev = ctx.createConvolver(); rev.buffer = impulse(2.4, 2.6);
+    var rev = ctx.createConvolver(); rev.buffer = impulse(1.5, 2.6);
     revIn = ctx.createGain(); revIn.gain.value = 1;
     var revOut = ctx.createGain(); revOut.gain.value = 0.32;
     revIn.connect(rev); rev.connect(revOut); revOut.connect(master);
